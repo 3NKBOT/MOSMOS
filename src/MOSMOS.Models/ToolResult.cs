@@ -28,15 +28,27 @@ public sealed record ToolResult
     /// </summary>
     public IReadOnlyList<ImageAttachment>? Images { get; init; }
 
-    public static ToolResult Ok(string content, string? summary = null, IReadOnlyList<ImageAttachment>? images = null) => new()
+    /// <summary>Optional structured key-value metadata attached by the tool (for example line counts, exit codes, or timings).</summary>
+    public IReadOnlyDictionary<string, string>? Metadata { get; init; }
+
+    public static ToolResult Ok(
+        string content,
+        string? summary = null,
+        IReadOnlyList<ImageAttachment>? images = null,
+        IReadOnlyDictionary<string, string>? metadata = null) => new()
     {
         Success = true,
         Content = content,
         Summary = string.IsNullOrWhiteSpace(summary) ? FirstLine(content) : summary,
         Images = images is { Count: > 0 } ? images : null,
+        Metadata = metadata is { Count: > 0 } ? metadata : null,
     };
 
-    public static ToolResult Fail(string errorCode, string errorMessage, string? suggestedFix = null) => new()
+    public static ToolResult Fail(
+        string errorCode,
+        string errorMessage,
+        string? suggestedFix = null,
+        IReadOnlyDictionary<string, string>? metadata = null) => new()
     {
         Success = false,
         ErrorCode = errorCode,
@@ -46,6 +58,7 @@ public sealed record ToolResult
             ? $"Error ({errorCode}): {errorMessage}\nSuggested fix: {suggestedFix}" 
             : $"Error ({errorCode}): {errorMessage}",
         Summary = errorMessage,
+        Metadata = metadata is { Count: > 0 } ? metadata : null,
     };
 
     private static string FirstLine(string content)

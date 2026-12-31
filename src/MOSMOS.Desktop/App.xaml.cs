@@ -94,6 +94,13 @@ public partial class App : Application
             var settingsService = host.Services.GetRequiredService<ISettingsService>();
             await settingsService.InitializeAsync();
 
+            if (HeadlessCliOptions.TryParse(e.Args, out var cliOptions) && cliOptions is not null)
+            {
+                var exitCode = await RunHeadlessAsync(host.Services, settingsService, cliOptions);
+                Shutdown(exitCode);
+                return;
+            }
+
             host.Services.GetRequiredService<ThemeService>().Apply(settingsService.Current);
             host.Services.GetRequiredService<LocalizationService>().Apply(settingsService.Current.Language);
 
@@ -112,6 +119,48 @@ public partial class App : Application
                 MessageBoxImage.Error);
             Shutdown(1);
         }
+    }
+
+    private static async Task<int> RunHeadlessAsync(
+        IServiceProvider services,
+        ISettingsService settingsService,
+        HeadlessCliOptions options)
+    {
+        var settings = settingsService.Current;
+        var providerId = settings.SelectedProviderId ?? "ollama-local";
+        var modelId = settings.SelectedModelId ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            Console.Error.WriteLine("No model selected in settings.");
+            return 1;
+        }
+
+        var agent = services.GetRequiredService<IAgent>();
+        var workspace = options.WorkspacePath ?? settings.WorkspacePath;
+        var task = new MOSMOS.Core.Agents.AgentTask
+        {
+            UserRequest = options.Prompt,
+            ProviderId = providerId,
+            ModelId = modelId,
+            Temperature = settings.Temperature,
+        };
+        var context = new MOSMOS.Core.Agents.AgentExecutionContext
+        {
+            TaskId = task.TaskId,
+            WorkspaceRoot = workspace ?? string.Empty,
+            GeneralChat = string.IsNullOrWhiteSpace(workspace),
+            MaxIterations = settings.AgentMaxIterations,
+        };
+
+        var result = await agent.RunAsync(task, context);
+        if (result.Succeeded)
+        {
+            Console.Out.WriteLine(result.FinalResponse);
+            return 0;
+        }
+
+        Console.Error.WriteLine(result.Error ?? "Agent execution failed.");
+        return 1;
     }
 
     private void RegisterGlobalExceptionHandlers(ILoggerFactory loggerFactory)
