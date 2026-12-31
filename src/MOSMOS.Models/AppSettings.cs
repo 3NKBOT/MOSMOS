@@ -93,6 +93,9 @@ public sealed record AppSettings
     /// <summary>Absolute HTTP(S) URL of the MCP server endpoint.</summary>
     public string? McpServerUrl { get; init; }
 
+    /// <summary>Optional HTTP/HTTPS proxy URL for outbound provider and web requests.</summary>
+    public string? ProxyUrl { get; init; }
+
     /// <summary>Optional bearer token for the MCP server, supplied in memory by the settings service and persisted with DPAPI.</summary>
     public string McpAccessToken { get; init; } = string.Empty;
 
