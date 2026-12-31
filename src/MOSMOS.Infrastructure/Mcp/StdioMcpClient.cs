@@ -160,8 +160,8 @@ public sealed class StdioMcpClient : IMcpClient, IDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardInputEncoding = Encoding.UTF8,
+            StandardOutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
         };
 
         _process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start MCP process '{_command}'.");

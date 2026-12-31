@@ -19,7 +19,8 @@ public sealed class StdioMcpClientTests
             "@{jsonrpc='2.0';id=$req.id;result=@{content=@(@{type='text';text=('echo:'+$req.params.arguments.msg)})}}|ConvertTo-Json -Compress -Depth 6" +
             "}}";
 
-        using var client = new StdioMcpClient("powershell", $"-NoProfile -NonInteractive -Command \"{script}\"");
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
+        using var client = new StdioMcpClient("powershell", $"-NoProfile -NonInteractive -InputFormat Text -EncodedCommand {encoded}");
 
         var tools = await client.ListToolsAsync();
         var tool = Assert.Single(tools);
