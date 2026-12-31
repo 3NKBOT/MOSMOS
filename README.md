@@ -1,6 +1,6 @@
 # MOSMOS
 
-![MOSMOS logo](design/MOSMOS-logo.png)
+![MOSMOS logo](src/MOSMOS.Desktop/Assets/MOSMOSLogo.png)
 
 **MOSMOS 1.0.0** — A Windows desktop autonomous coding agent built with **C# / .NET 10** and **WPF**.
 
