@@ -40,4 +40,7 @@ public sealed record ProviderConfiguration
 
     /// <summary>Optional Ollama model keep-alive duration such as 30m or -1. Blank leaves the server default.</summary>
     public string KeepAlive { get; init; } = string.Empty;
+
+    /// <summary>Optional arbitrary key-value provider options passed through to the adapter.</summary>
+    public IReadOnlyDictionary<string, string>? ExtraOptions { get; init; }
 }
