@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 256" width="760" height="256">
+  <defs>
+    <linearGradient id="surface" x2="1" y2="1">
+      <stop stop-color="#202a3a"/>
+      <stop offset="1" stop-color="#10131a"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x2="1" y2="1">
+      <stop stop-color="#8dc2ff"/>
+      <stop offset="1" stop-color="#5593ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="246" height="246" rx="52" fill="url(#surface)" stroke="#35455e" stroke-width="4"/>
+  <path d="M47 181V75h29l52 55v36l-51-53v68z" fill="url(#ribbon)"/>
+  <path d="M209 181V75h-29l-52 55v36l51-53v68z" fill="#6aa9ff"/>
+  <path d="M128 130v36l17-18z" fill="#3e78df"/>
+  <text x="286" y="162" fill="#e7ecf4" font-family="Segoe UI, Arial, sans-serif" font-size="86" font-weight="700" letter-spacing="2">MOSMOS</text>
+  <path d="M300 187l-10 8 10 8m18-20-10 24m18-20 10 8-10 8" fill="none" stroke="#6aa9ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

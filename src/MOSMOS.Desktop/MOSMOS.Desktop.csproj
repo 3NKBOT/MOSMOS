@@ -1,0 +1,47 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MOSMOS</AssemblyName>
+    <RootNamespace>MOSMOS.Desktop</RootNamespace>
+    <AssemblyTitle>MOSMOS</AssemblyTitle>
+    <Product>MOSMOS</Product>
+    <ApplicationIcon>Assets\MOSMOS.ico</ApplicationIcon>
+    <Version>0.2.0</Version>
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MOSMOS.Models\MOSMOS.Models.csproj" />
+    <ProjectReference Include="..\MOSMOS.Core\MOSMOS.Core.csproj" />
+    <ProjectReference Include="..\MOSMOS.Tools\MOSMOS.Tools.csproj" />
+    <ProjectReference Include="..\MOSMOS.Context\MOSMOS.Context.csproj" />
+    <ProjectReference Include="..\MOSMOS.Memory\MOSMOS.Memory.csproj" />
+    <ProjectReference Include="..\MOSMOS.Infrastructure\MOSMOS.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\MOSMOS.ico" />
+    <Resource Include="Assets\MOSMOSIcon.png" />
+    <Resource Include="Assets\MOSMOSLogo.png" />
+    <Resource Include="Assets\MOSMOSLogoBlack.png" />
+    <Resource Include="Assets\MOSMOSCatCutout.png" />
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <!-- The standalone single-file build uses the built-in defaults in AppSettingsDefaults. -->
+      <CopyToPublishDirectory>Never</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+
+</Project>

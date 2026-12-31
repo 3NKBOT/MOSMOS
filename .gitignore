@@ -1,0 +1,22 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+
+# IDE
+.vs/
+.idea/
+*.user
+*.suo
+
+# Local runtime data (the app stores its own data under %LOCALAPPDATA%\MOSMOS)
+*.log
+settings.json
+*.corrupt-*.bak
+.mosmos/
+
+# Generated single-file publish outputs and WebView2 runtime folders at the repo root
+/MOSMOS.exe
+*.WebView2/
+openrouter-free-models.html

@@ -1,0 +1,76 @@
+﻿<Application x:Class="MOSMOS.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/ForgeTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <ScaleTransform x:Key="UiScaleTransform" ScaleX="1" ScaleY="1" />
+            <SolidColorBrush x:Key="ChatWallpaperBrush" Color="Transparent" />
+            <BitmapImage x:Key="AppLogoSource" UriSource="pack://application:,,,/MOSMOS;component/Assets/MOSMOSLogo.png" CacheOption="OnLoad" />
+            <FlowDirection x:Key="AppFlowDirection">LeftToRight</FlowDirection>
+            <FlowDirection x:Key="TextFlowDirection">LeftToRight</FlowDirection>
+            <Style TargetType="{x:Type TextBlock}">
+                <Setter Property="FlowDirection" Value="{DynamicResource TextFlowDirection}" />
+            </Style>
+            <!-- Black workbench design tokens. Legacy key names are kept so existing bindings keep resolving. -->
+            <SolidColorBrush x:Key="AccentBlueBrush" Color="#E2A44C" />
+            <SolidColorBrush x:Key="StatusSuccessBrush" Color="#63D6A0" />
+            <SolidColorBrush x:Key="StatusErrorBrush" Color="#F04E52" />
+            <SolidColorBrush x:Key="ChatAccentBrush" Color="#E2A44C" />
+            <SolidColorBrush x:Key="ChatAccentTextBrush" Color="#EBD3AA" />
+            <SolidColorBrush x:Key="ChatAccentSoftBrush" Color="#26E2A44C" />
+            <SolidColorBrush x:Key="ChatAccentBorderBrush" Color="#80E2A44C" />
+            <SolidColorBrush x:Key="ChatSuccessBrush" Color="#63D6A0" />
+            <SolidColorBrush x:Key="ChatSuccessSoftBrush" Color="#2663D6A0" />
+            <SolidColorBrush x:Key="ChatSuccessBorderBrush" Color="#8063D6A0" />
+            <SolidColorBrush x:Key="ChatWarningBrush" Color="#E7B55E" />
+            <SolidColorBrush x:Key="ChatDangerBrush" Color="#F04E52" />
+            <SolidColorBrush x:Key="ChatDangerSoftBrush" Color="#26F04E52" />
+            <SolidColorBrush x:Key="ChatDangerBorderBrush" Color="#80F04E52" />
+            <SolidColorBrush x:Key="ChatDiffAddedBrush" Color="#63D6A0" />
+            <SolidColorBrush x:Key="ChatDiffRemovedBrush" Color="#F04E52" />
+            <SolidColorBrush x:Key="ChatDiffAddedBackgroundBrush" Color="#2E63D6A0" />
+            <SolidColorBrush x:Key="ChatDiffRemovedBackgroundBrush" Color="#2EF04E52" />
+            <SolidColorBrush x:Key="ChatDiffHunkBackgroundBrush" Color="#24E2A44C" />
+            <!-- Conversation canvas, trace cards, and diff shades (aligned with the Settings sheet palette). -->
+            <SolidColorBrush x:Key="CodeSurfaceBrush" Color="#0C0C0F" />
+            <SolidColorBrush x:Key="ChatCanvasBrush" Color="#09090B" />
+            <SolidColorBrush x:Key="ChatCardBrush" Color="#131316" />
+            <SolidColorBrush x:Key="ChatBorderBrush" Color="#2B2B32" />
+            <SolidColorBrush x:Key="ChatThoughtBrush" Color="#90909B" />
+            <SolidColorBrush x:Key="ThoughtBackgroundBrush" Color="#040405" />
+            <SolidColorBrush x:Key="ComposerSurfaceBrush" Color="#1B1B1F" />
+            <SolidColorBrush x:Key="ComposerBorderBrush" Color="#35353D" />
+            <SolidColorBrush x:Key="ComposerHoverBrush" Color="#27272D" />
+            <SolidColorBrush x:Key="ComposerModelBrush" Color="#9A9AA6" />
+            <SolidColorBrush x:Key="DiffAddedBrush" Color="#63D6A0" />
+            <SolidColorBrush x:Key="DiffRemovedBrush" Color="#F04E52" />
+            <LinearGradientBrush x:Key="CanvasGradientBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#09090B" Offset="0" />
+                <GradientStop Color="#0D0D10" Offset="0.62" />
+                <GradientStop Color="#09090B" Offset="1" />
+            </LinearGradientBrush>
+            <DrawingBrush x:Key="DraftingGridBrush" TileMode="Tile"
+                          Viewport="0,0,32,32" ViewportUnits="Absolute"
+                          Viewbox="0,0,32,32" ViewboxUnits="Absolute" Stretch="None">
+                <DrawingBrush.Drawing>
+                    <GeometryDrawing Brush="Transparent">
+                        <GeometryDrawing.Pen>
+                            <Pen Brush="#12E8E8F0" Thickness="1" />
+                        </GeometryDrawing.Pen>
+                        <GeometryDrawing.Geometry>
+                            <GeometryGroup>
+                                <LineGeometry StartPoint="0,0" EndPoint="32,0" />
+                                <LineGeometry StartPoint="0,0" EndPoint="0,32" />
+                            </GeometryGroup>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                </DrawingBrush.Drawing>
+            </DrawingBrush>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
