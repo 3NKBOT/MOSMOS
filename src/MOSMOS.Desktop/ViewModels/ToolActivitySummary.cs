@@ -19,6 +19,7 @@ internal static class ToolActivitySummary
         var edited = CollectFileNames(activities, ToolKind.Edit, language);
         var deleted = CollectFileNames(activities, ToolKind.Delete, language);
         var commandCount = activities.Count(item => item.Kind == ToolKind.Shell);
+        var otherCount = activities.Count(item => item.Kind is not (ToolKind.Edit or ToolKind.Delete or ToolKind.Shell));
 
         var parts = new List<string>();
         if (edited.Count > 0)
@@ -40,6 +41,13 @@ internal static class ToolActivitySummary
             parts.Add(commandCount == 1
                 ? UiTextCatalog.Get(language, "Loc.Chat.Summary.RanOneCommand")
                 : Format(language, "Loc.Chat.Summary.RanCommands", commandCount));
+        }
+
+        if (otherCount > 0)
+        {
+            parts.Add(otherCount == 1
+                ? UiTextCatalog.Get(language, "Loc.Chat.Summary.UsedOneTool")
+                : Format(language, "Loc.Chat.Summary.UsedTools", otherCount));
         }
 
         if (parts.Count == 0)

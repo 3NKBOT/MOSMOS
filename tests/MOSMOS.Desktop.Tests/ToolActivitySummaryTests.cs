@@ -68,6 +68,39 @@ public sealed class ToolActivitySummaryTests
     }
 
     [Fact]
+    public void Format_ShowsOtherToolsAlongsideEditedFile()
+    {
+        var activities = new List<ToolActivityViewModel>
+        {
+            CreateActivity("edit", "edit_file", "{\"path\":\"index.html\"}"),
+        };
+        for (var index = 0; index < 5; index++)
+        {
+            activities.Add(CreateActivity($"read-{index}", "read_file", "{\"path\":\"index.html\"}"));
+        }
+
+        activities.Add(CreateActivity("plan", "update_task_plan", "{}"));
+
+        var summary = ToolActivitySummary.Format(activities, "en");
+
+        Assert.Equal("Edited index.html · Used 6 tools", summary);
+    }
+
+    [Fact]
+    public void Format_ShowsSingularOtherToolAlongsideEditedFile()
+    {
+        var activities = new[]
+        {
+            CreateActivity("edit", "edit_file", "{\"path\":\"index.html\"}"),
+            CreateActivity("read", "read_file", "{\"path\":\"index.html\"}"),
+        };
+
+        var summary = ToolActivitySummary.Format(activities, "en");
+
+        Assert.Equal("Edited index.html · Used 1 tool", summary);
+    }
+
+    [Fact]
     public void Format_FallsBackToToolCountForNonEditNonShellTools()
     {
         var activities = new[]
