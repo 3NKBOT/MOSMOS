@@ -10,6 +10,9 @@ using MOSMOS.Tools.Checkpoints;
 using MOSMOS.Tools.Editing;
 using MOSMOS.Core.Abstractions;
 using Microsoft.Extensions.Logging;
+using System.IO;
+using System.Diagnostics;
+using MOSMOS.Core.Text;
 
 namespace MOSMOS.Desktop;
 
@@ -39,7 +42,7 @@ public partial class MainWindow : Window
 
     public MainWindow(MainViewModel viewModel, ILogger<MainWindow> logger, IWorkspaceChangeManager changes,
         IWorkspaceCheckpointService checkpoints, WorkspaceEditingService editing, UnsavedBufferRegistry buffers,
-        ProjectContextService projectContext, ISettingsService settings, ILogger<ContextMemoryWindow> contextMemoryLogger)
+        ProjectContextService projectContext, ISettingsService settingsService, ILogger<ContextMemoryWindow> contextMemoryLogger)
     {
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -48,7 +51,7 @@ public partial class MainWindow : Window
         _editing = editing;
         _buffers = buffers;
         _projectContext = projectContext;
-        _settings = settings;
+        _settings = settingsService;
         _contextMemoryLogger = contextMemoryLogger;
 
         InitializeComponent();
@@ -59,6 +62,34 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closed += OnClosed;
+
+        // Restore window position and state
+        var appSettings = _settings.Current;
+        if (appSettings.WindowWidth.HasValue && appSettings.WindowWidth.Value > 100)
+            Width = appSettings.WindowWidth.Value;
+        if (appSettings.WindowHeight.HasValue && appSettings.WindowHeight.Value > 100)
+            Height = appSettings.WindowHeight.Value;
+        if (appSettings.WindowLeft.HasValue && appSettings.WindowTop.HasValue)
+        {
+            var left = appSettings.WindowLeft.Value;
+            var top = appSettings.WindowTop.Value;
+            // Verify left/top are within visible screen bounds
+            var virtualWidth = SystemParameters.VirtualScreenWidth;
+            var virtualHeight = SystemParameters.VirtualScreenHeight;
+            if (left >= SystemParameters.VirtualScreenLeft - Width + 100 &&
+                left <= SystemParameters.VirtualScreenLeft + virtualWidth - 100 &&
+                top >= SystemParameters.VirtualScreenTop - Height + 100 &&
+                top <= SystemParameters.VirtualScreenTop + virtualHeight - 100)
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual;
+                Left = left;
+                Top = top;
+            }
+        }
+        if (appSettings.WindowState == "Maximized")
+        {
+            WindowState = WindowState.Maximized;
+        }
         _viewModel.ChatScrollRequested += OnChatScrollRequested;
         _viewModel.ChangeReviewRequested += OnChangeReviewRequested;
         _viewModel.OpenEditorRequested += OnOpenEditorRequested;
@@ -209,7 +240,27 @@ public partial class MainWindow : Window
 
         try
         {
-            await _viewModel.OpenFilePreviewAsync(args.Reference);
+            var path = args.Reference.Path;
+            if (Directory.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            }
+            else if (File.Exists(path))
+            {
+                var extension = Path.GetExtension(path).TrimStart('.');
+                if (FileReference.KnownExtensionPattern.Contains(extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _viewModel.OpenFilePreviewAsync(args.Reference);
+                }
+                else
+                {
+                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                }
+            }
+            else
+            {
+                await _viewModel.OpenFilePreviewAsync(args.Reference);
+            }
         }
         catch (Exception ex)
         {
@@ -716,6 +767,28 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        try
+        {
+            var winState = WindowState == WindowState.Maximized ? "Maximized" : "Normal";
+            var left = WindowState == WindowState.Normal ? Left : RestoreBounds.Left;
+            var top = WindowState == WindowState.Normal ? Top : RestoreBounds.Top;
+            var width = WindowState == WindowState.Normal ? Width : RestoreBounds.Width;
+            var height = WindowState == WindowState.Normal ? Height : RestoreBounds.Height;
+
+            _ = _settings.SaveAsync(s => s with
+            {
+                WindowLeft = left,
+                WindowTop = top,
+                WindowWidth = width,
+                WindowHeight = height,
+                WindowState = winState
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save window state.");
+        }
+
         _viewModel.ChatScrollRequested -= OnChatScrollRequested;
         _viewModel.ChangeReviewRequested -= OnChangeReviewRequested;
         _viewModel.OpenEditorRequested -= OnOpenEditorRequested;

@@ -40,6 +40,24 @@ public sealed class SettingsViewModelTests
         Assert.False(viewModel.HasValidationMessage, viewModel.ValidationMessage);
     }
 
+    [Fact]
+    public void SaveCommand_PreservesSavedPermissionAndPlanModes()
+    {
+        var service = new FakeSettingsService(AppSettingsDefaults.Create() with
+        {
+            FullAccess = true,
+            PlanMode = true,
+        });
+        var viewModel = CreateViewModel(service);
+        viewModel.LoadFromCurrent();
+
+        viewModel.SaveCommand.Execute(null);
+
+        Assert.Equal(1, service.SaveCount);
+        Assert.True(service.Current.FullAccess);
+        Assert.True(service.Current.PlanMode);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("-5")]

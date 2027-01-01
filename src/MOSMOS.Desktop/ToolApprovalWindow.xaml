@@ -34,9 +34,7 @@
         <Grid Grid.Row="1" Margin="26,22,26,22">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
@@ -73,8 +71,15 @@
                 </Button>
             </Grid>
 
+            <!-- Body: scrolls so a long command can never push the footer buttons off-screen. -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False"
+                          MaxHeight="600">
+            <StackPanel>
+
             <!-- Tool and target -->
-            <Border Grid.Row="1" Background="{DynamicResource SettingsCardBrush}"
+            <Border Background="{DynamicResource SettingsCardBrush}"
                     BorderBrush="{DynamicResource SettingsBorderBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="16,13" Margin="0,18,0,0">
                 <Grid>
@@ -103,7 +108,7 @@
             </Border>
 
             <!-- Command, shown only when the tool call runs a command line -->
-            <Border x:Name="CommandSection" Grid.Row="2" Background="{DynamicResource SettingsInputBrush}"
+            <Border x:Name="CommandSection" Background="{DynamicResource SettingsInputBrush}"
                     BorderBrush="{DynamicResource SettingsBorderBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="16,12" Margin="0,10,0,0">
                 <StackPanel>
@@ -120,13 +125,13 @@
                     <ScrollViewer MaxHeight="132" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="CommandText" FontFamily="{StaticResource MonoFont}" FontSize="13.5"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="20" />
+                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="WrapWithOverflow" LineHeight="20" />
                     </ScrollViewer>
                 </StackPanel>
             </Border>
 
             <!-- Details -->
-            <Border Grid.Row="3" Background="{DynamicResource SettingsInputBrush}"
+            <Border Background="{DynamicResource SettingsInputBrush}"
                     BorderBrush="{DynamicResource SettingsBorderBrush}" BorderThickness="1"
                     CornerRadius="12" Padding="16,12" Margin="0,10,0,0">
                 <StackPanel>
@@ -135,13 +140,16 @@
                     <ScrollViewer MaxHeight="208" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
                         <TextBlock x:Name="DetailsText" FontFamily="{StaticResource MonoFont}" FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20" />
+                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="WrapWithOverflow" LineHeight="20" />
                     </ScrollViewer>
                 </StackPanel>
             </Border>
 
-            <!-- Footer -->
-            <Border Grid.Row="4" BorderBrush="{DynamicResource SettingsDividerBrush}" BorderThickness="0,1,0,0"
+            </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer: pinned below the scrolling body so the buttons are always reachable. -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource SettingsDividerBrush}" BorderThickness="0,1,0,0"
                     Margin="0,18,0,0" Padding="0,16,0,0">
                 <Grid>
                     <Grid.ColumnDefinitions>

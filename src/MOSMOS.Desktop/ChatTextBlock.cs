@@ -72,9 +72,14 @@ public sealed class ChatTextBlock : RichTextBox
         new PropertyMetadata(false, OnCodePropertyChanged));
 
     private const double MaximumCodeBlockHeight = 420;
+    // Streaming appends text many times per second; re-parsing and rebuilding the whole FlowDocument on every
+    // change makes long answers quadratic and blocks the producer. Render at most once per interval instead.
+    private static readonly TimeSpan RenderThrottleInterval = TimeSpan.FromMilliseconds(66);
 
     private bool _ready;
     private bool _rendering;
+    private readonly DispatcherTimer _renderTimer;
+    private string? _pendingContent;
     private readonly List<Hyperlink> _fileLinks = new();
     private DateTime _lastFileLinkActivation;
     private Hyperlink? _pressedFileLink;
@@ -98,6 +103,12 @@ public sealed class ChatTextBlock : RichTextBox
 
         ContextMenu = BuildContextMenu();
         PreviewMouseWheel += OnPreviewMouseWheel;
+
+        _renderTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+        {
+            Interval = RenderThrottleInterval,
+        };
+        _renderTimer.Tick += OnRenderTimerTick;
 
         _ready = true;
         Render(string.Empty);
@@ -144,7 +155,7 @@ public sealed class ChatTextBlock : RichTextBox
 
     private static void OnFormattedContentChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
-        ((ChatTextBlock)sender).Render((string?)args.NewValue ?? string.Empty);
+        ((ChatTextBlock)sender).ScheduleRender((string?)args.NewValue ?? string.Empty);
     }
 
     private static void OnVisualPropertyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
@@ -152,7 +163,7 @@ public sealed class ChatTextBlock : RichTextBox
         var block = (ChatTextBlock)sender;
         if (block._ready)
         {
-            block.Render(block.FormattedContent);
+            block.RenderCurrent();
         }
     }
 
@@ -161,7 +172,7 @@ public sealed class ChatTextBlock : RichTextBox
         var block = (ChatTextBlock)sender;
         if (block._ready)
         {
-            block.Render(block.FormattedContent);
+            block.RenderCurrent();
         }
     }
 
@@ -180,8 +191,42 @@ public sealed class ChatTextBlock : RichTextBox
             || e.Property == FontWeightProperty
             || e.Property == FontStyleProperty)
         {
-            Render(FormattedContent);
+            RenderCurrent();
         }
+    }
+
+    private void ScheduleRender(string content)
+    {
+        _pendingContent = content;
+        if (!_renderTimer.IsEnabled)
+        {
+            _renderTimer.Start();
+        }
+    }
+
+    private void OnRenderTimerTick(object? sender, EventArgs e)
+    {
+        _renderTimer.Stop();
+        FlushPendingRender();
+    }
+
+    private void FlushPendingRender()
+    {
+        if (_pendingContent is not { } content)
+        {
+            return;
+        }
+
+        _pendingContent = null;
+        Render(content);
+    }
+
+    /// <summary>Immediately re-renders with the latest content, superseding any throttled pending render.</summary>
+    private void RenderCurrent()
+    {
+        _renderTimer.Stop();
+        _pendingContent = null;
+        Render(FormattedContent);
     }
 
     private void Render(string content)

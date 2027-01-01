@@ -342,6 +342,139 @@ public sealed class QuotaResilienceTests
         Assert.DoesNotContain(events, e => e.Text != null && e.Text.Contains("of 0", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task AgentLoop_RetriesUpstream429WithBackoff_InsteadOfStopping()
+    {
+        using var workspace = new TempDirectory();
+        var chat = new ScriptedChatService();
+        for (var index = 0; index < 3; index++)
+        {
+            chat.Enqueue((_, _) => ThrowStream(new ProviderException(
+                "OpenAI-compatible endpoint returned HTTP 429 Too Many Requests: model is temporarily rate-limited upstream.",
+                429,
+                isTransient: true)));
+        }
+
+        chat.Enqueue(AgentScripts.Reply("Recovered after waiting."));
+        var delays = new List<TimeSpan>();
+        var events = new List<AgentEvent>();
+        var loop = new AgentExecutionLoop(
+            chat,
+            ToolFrameworkTests.CreateRegistry(),
+            new DefaultAgentPlanner(),
+            NullLogger<AgentExecutionLoop>.Instance,
+            delayAsync: (delay, _) =>
+            {
+                delays.Add(delay);
+                return Task.CompletedTask;
+            });
+        var agent = new AgentOrchestrator(loop, NullLogger<AgentOrchestrator>.Instance);
+
+        var result = await agent.RunAsync(
+            new AgentTask { TaskId = "task-1", UserRequest = "hi", ProviderId = "openrouter", ModelId = "google/gemma-4-31b-it:free" },
+            new AgentExecutionContext
+            {
+                TaskId = "task-1",
+                WorkspaceRoot = workspace.Path,
+                MaxIterations = 0,
+                GeneralChat = true,
+                CompactionModelSummaries = false,
+            },
+            new InlineProgress(events));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Recovered after waiting.", result.FinalResponse);
+        Assert.Equal(4, chat.Requests.Count);
+        Assert.Equal([TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)], delays);
+        Assert.Contains(events, e => e.Kind == AgentEventKind.ContinuationRequested && e.Text != null && e.Text.Contains("retrying automatically", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AgentLoop_ContinuesAfterPartialStreamIsInterrupted_KeepingPartialText()
+    {
+        using var workspace = new TempDirectory();
+        var chat = new ScriptedChatService();
+        chat.Enqueue((_, _) => PartialThenFailAsync("Partial answer. ", new ProviderException("stream interrupted", isTransient: true)));
+        chat.Enqueue(AgentScripts.Reply("Continued and finished."));
+        var delays = new List<TimeSpan>();
+        var events = new List<AgentEvent>();
+        var loop = new AgentExecutionLoop(
+            chat,
+            ToolFrameworkTests.CreateRegistry(),
+            new DefaultAgentPlanner(),
+            NullLogger<AgentExecutionLoop>.Instance,
+            delayAsync: (delay, _) =>
+            {
+                delays.Add(delay);
+                return Task.CompletedTask;
+            });
+        var agent = new AgentOrchestrator(loop, NullLogger<AgentOrchestrator>.Instance);
+
+        var result = await agent.RunAsync(
+            new AgentTask { TaskId = "task-1", UserRequest = "Write an answer.", ProviderId = "openrouter", ModelId = "model-a" },
+            new AgentExecutionContext
+            {
+                TaskId = "task-1",
+                WorkspaceRoot = workspace.Path,
+                MaxIterations = 0,
+                GeneralChat = true,
+                CompactionModelSummaries = false,
+            },
+            new InlineProgress(events));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Continued and finished.", result.FinalResponse);
+        Assert.Equal(2, chat.Requests.Count);
+        Assert.Contains(chat.Requests[1].Messages, message => message.Role == ChatRole.Assistant && message.Content == "Partial answer. ");
+        Assert.Single(delays);
+        Assert.Contains(events, e => e.Kind == AgentEventKind.ContinuationRequested && e.Text != null && e.Text.Contains("interrupted", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task AgentLoop_QuotaRetryWait_DoesNotConsumeUnlimitedSafetyTimeout()
+    {
+        using var workspace = new TempDirectory();
+        var chat = new ScriptedChatService();
+        chat.Enqueue((_, _) => ThrowStream(new ProviderException(
+            "temporarily rate-limited upstream",
+            429,
+            isTransient: true)));
+        chat.Enqueue(AgentScripts.Reply("ok"));
+        var loop = new AgentExecutionLoop(
+            chat,
+            ToolFrameworkTests.CreateRegistry(),
+            new DefaultAgentPlanner(),
+            NullLogger<AgentExecutionLoop>.Instance,
+            delayAsync: async (_, cancellationToken) => await Task.Delay(300, cancellationToken),
+            unlimitedIterationsSafetyTimeout: TimeSpan.FromMilliseconds(150));
+        var agent = new AgentOrchestrator(loop, NullLogger<AgentOrchestrator>.Instance);
+
+        var result = await agent.RunAsync(
+            new AgentTask { TaskId = "task-1", UserRequest = "hi", ProviderId = "openrouter", ModelId = "model-a" },
+            new AgentExecutionContext
+            {
+                TaskId = "task-1",
+                WorkspaceRoot = workspace.Path,
+                MaxIterations = 0,
+                GeneralChat = true,
+                CompactionModelSummaries = false,
+            },
+            new InlineProgress([])).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("ok", result.FinalResponse);
+    }
+
+    private static async IAsyncEnumerable<ChatStreamEvent> PartialThenFailAsync(
+        string partialText,
+        ProviderException failure,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await Task.Yield();
+        yield return ChatStreamEvent.Delta(partialText);
+        throw failure;
+    }
+
     [Theory]
     [InlineData(0, true)]
     [InlineData(25, true)]

@@ -135,6 +135,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _includedFilesNoticeIsError = true;
     private bool _initialized;
     private bool _suppressSelectionSave;
+    private bool _suppressModeSave;
     private bool _disposed;
     private string _activeConversationId = Guid.NewGuid().ToString("N");
     private string? _activeConversationProjectPath;
@@ -927,6 +928,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(MaxIterations));
+
+        var savedModes = _settingsService.Current;
+        _suppressModeSave = true;
+        try
+        {
+            IsPlanMode = savedModes.PlanMode;
+            IsFullAccess = savedModes.FullAccess;
+        }
+        finally
+        {
+            _suppressModeSave = false;
+        }
 
         var savedWorkspace = _settingsService.Current.WorkspacePath;
         if (!string.IsNullOrWhiteSpace(savedWorkspace))
@@ -2079,6 +2092,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(PermissionModeCompactLabel));
                 OnPropertyChanged(nameof(PermissionModeTooltip));
                 OnPropertyChanged(nameof(IsAskPermissionMode));
+                if (!_suppressModeSave)
+                {
+                    _ = PersistFullAccessAsync(value);
+                }
             }
         }
     }
@@ -2102,6 +2119,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(WorkspaceToolsStatus));
                 OnPropertyChanged(nameof(ChatHeaderLabel));
                 OnPropertyChanged(nameof(ChatEmptyDescription));
+                if (!_suppressModeSave)
+                {
+                    _ = PersistPlanModeAsync(value);
+                }
             }
         }
     }

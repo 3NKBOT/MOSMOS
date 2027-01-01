@@ -293,6 +293,21 @@ internal static class NativeMarkdownFlowRenderer
                             e.Handled = true;
                         };
                     }
+                    else
+                    {
+                        hyperlink.RequestNavigate += (_, e) =>
+                        {
+                            try
+                            {
+                                Process.Start(new ProcessStartInfo(link.Url) { UseShellExecute = true });
+                            }
+                            catch
+                            {
+                                // Ignore external application launch errors.
+                            }
+                            e.Handled = true;
+                        };
+                    }
                     AppendInlines(hyperlink.Inlines, link, addCodeOrPathInline);
                     target.Add(hyperlink);
                     break;

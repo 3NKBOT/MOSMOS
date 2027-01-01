@@ -126,6 +126,8 @@ public sealed class JsonSettingsServiceTests
             Temperature = 0.7,
             ContextReferenceBudgetCharacters = 4200,
             WorkspacePath = temp.Path,
+            FullAccess = true,
+            PlanMode = true,
         };
 
         await service.SaveAsync(updated);
@@ -144,6 +146,8 @@ public sealed class JsonSettingsServiceTests
         Assert.Equal("Be terse.", reloaded.Current.SystemPrompt);
         Assert.Equal(4200, reloaded.Current.ContextReferenceBudgetCharacters);
         Assert.Equal(temp.Path, reloaded.Current.WorkspacePath);
+        Assert.True(reloaded.Current.FullAccess);
+        Assert.True(reloaded.Current.PlanMode);
         Assert.Equal("http://127.0.0.1:11434", reloaded.Current.Providers[0].BaseUrl);
         Assert.Equal(45, reloaded.Current.Providers[0].TimeoutSeconds);
         Assert.True(reloaded.Current.Providers[1].IsEnabled);

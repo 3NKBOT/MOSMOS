@@ -256,6 +256,34 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private async Task PersistPlanModeAsync(bool planMode)
+    {
+        try
+        {
+            await _settingsService.SaveAsync(current => current with { PlanMode = planMode });
+            _logger.LogInformation("Agent mode saved: {Mode}.", planMode ? "plan" : "build");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not save the agent mode.");
+            SetStatus("The agent mode changed, but it could not be saved.", isError: true);
+        }
+    }
+
+    private async Task PersistFullAccessAsync(bool fullAccess)
+    {
+        try
+        {
+            await _settingsService.SaveAsync(current => current with { FullAccess = fullAccess });
+            _logger.LogInformation("Access permission mode saved: {Mode}.", fullAccess ? "full access" : "ask first");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not save the access permission mode.");
+            SetStatus("The access permission mode changed, but it could not be saved.", isError: true);
+        }
+    }
+
     private async Task PersistSelectionAsync(ModelDescriptor model)
     {
         try

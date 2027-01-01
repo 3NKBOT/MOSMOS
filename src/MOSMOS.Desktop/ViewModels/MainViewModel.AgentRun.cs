@@ -287,7 +287,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AgentStep = planMode ? "Starting plan mode…" : generalChat ? "Starting general chat…" : "Starting build mode…";
 
         var progress = new DispatcherProgress<AgentEvent>(
-            System.Windows.Threading.Dispatcher.CurrentDispatcher, OnAgentEvent);
+            System.Windows.Threading.Dispatcher.CurrentDispatcher, OnAgentEvent, AgentEventCoalescer.Coalesce);
 
         _sendCts?.Dispose();
         _sendCts = new CancellationTokenSource();
@@ -318,12 +318,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var result = await _agent.RunAsync(task, context, progress, cancellationToken);
+            // Apply every queued progress event before the final result so streamed text is never overwritten
+            // or appended after the completed message state.
+            await progress.FlushAsync();
             stopwatch.Stop();
             assistantViewModel.IsStreaming = false;
             ApplyAgentResult(result, model, assistantViewModel, userMessage, stopwatch.Elapsed);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            await progress.FlushAsync();
             stopwatch.Stop();
             assistantViewModel.IsStreaming = false;
             ApplyAgentResult(
@@ -335,6 +339,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            await progress.FlushAsync();
             stopwatch.Stop();
             assistantViewModel.IsStreaming = false;
             _logger.LogError(ex, "Agent task {TaskId} failed outside the orchestrator.", taskId);
@@ -353,6 +358,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            await progress.FlushAsync();
             stopwatch.Stop();
             assistantViewModel.IsStreaming = false;
             assistantViewModel.CompleteThinking();

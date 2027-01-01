@@ -84,6 +84,21 @@ public sealed class AgentExecutionLoop
             ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
         var token = linkedCts.Token;
+        // Time spent deliberately waiting for a rate-limited/quota-exhausted model must not consume the
+        // unlimited-iterations safety timeout; otherwise a long quota reset would still stop the agent.
+        var runClock = System.Diagnostics.Stopwatch.StartNew();
+        long providerWaitMs = 0;
+        void ExtendSafetyTimeoutForProviderWait(TimeSpan wait)
+        {
+            if (!isSafetyTimeout || timeoutCts is null || effectiveTimeout is not { } baseTimeout || wait <= TimeSpan.Zero)
+            {
+                return;
+            }
+
+            providerWaitMs += (long)Math.Min(wait.TotalMilliseconds, TimeSpan.FromHours(24).TotalMilliseconds);
+            var remaining = baseTimeout - runClock.Elapsed + TimeSpan.FromMilliseconds(providerWaitMs);
+            timeoutCts.CancelAfter(remaining > TimeSpan.Zero ? remaining : TimeSpan.FromMilliseconds(1));
+        }
 
         context.Messages.Clear();
         context.ToolInvocations.Clear();
@@ -289,7 +304,8 @@ public sealed class AgentExecutionLoop
                     maxIterations,
                     availableTools,
                     runState,
-                    token).ConfigureAwait(false);
+                    token,
+                    ExtendSafetyTimeoutForProviderWait).ConfigureAwait(false);
 
                 if (turnOutcome.PromptTokens is > 0 && turnOutcome.PromptDuration is { TotalSeconds: > 0.2 } measuredPrompt)
                 {
@@ -359,6 +375,14 @@ public sealed class AgentExecutionLoop
                     LastToolFailed = toolState.LastToolFailed,
                     LastToolError = toolState.LastToolError,
                 });
+
+                if (turnOutcome.InterruptedByProviderError)
+                {
+                    // Keep the partial answer and ask the model to continue instead of stopping the task.
+                    decision = AgentPlanningDecision.Continue(
+                        "The model response was interrupted by a temporary provider error.",
+                        "Your previous response was interrupted by a temporary model/provider error. Continue from where you left off and finish the task.");
+                }
 
                 if (string.IsNullOrWhiteSpace(assistantText))
                 {
@@ -586,7 +610,8 @@ public sealed class AgentExecutionLoop
         int maxIterations,
         IReadOnlyList<ToolDefinition> availableTools,
         AgentRunModelState runState,
-        CancellationToken token)
+        CancellationToken token,
+        Action<TimeSpan>? extendTimeoutForWait = null)
     {
         var textBuilder = new StringBuilder();
         var toolCalls = new List<ToolCall>();
@@ -758,7 +783,7 @@ public sealed class AgentExecutionLoop
 
                 streamSucceeded = true;
             }
-            catch (ProviderException ex) when (ShouldRetryModelTurn(ex, textBuilder.Length == 0))
+            catch (ProviderException ex) when (ShouldRetryModelTurn(ex))
             {
                 consecutiveModelRetries++;
                 if (runState.RemainingFallbackModels.Count == 0)
@@ -767,6 +792,41 @@ public sealed class AgentExecutionLoop
                 }
 
                 var retryDelay = ComputeModelRetryDelay(ex, consecutiveModelRetries);
+                if (textBuilder.Length > 0)
+                {
+                    // Some output already reached the user: keep it and continue with a fresh request in the next
+                    // iteration instead of discarding the partial answer or stopping the task.
+                    var interruptedText = $"Model response interrupted ({ShortModelError(ex.Message)}); continuing automatically in {Math.Ceiling(retryDelay.TotalSeconds):0}s. Press Stop to cancel.";
+                    _logger.LogWarning(
+                        ex,
+                        "Agent {TaskId} iteration {Iteration}: model stream failed after partial output; continuing in {DelaySeconds:0}s (attempt #{Retry}).",
+                        task.TaskId,
+                        iteration,
+                        retryDelay.TotalSeconds,
+                        consecutiveModelRetries);
+                    SetState(context, progress, AgentState.WaitingForModel, iteration, interruptedText);
+                    Emit(progress, new AgentEvent
+                    {
+                        Kind = AgentEventKind.ContinuationRequested,
+                        Iteration = iteration,
+                        Text = interruptedText,
+                    });
+                    extendTimeoutForWait?.Invoke(retryDelay);
+                    await _delayAsync(retryDelay, token).ConfigureAwait(false);
+                    requestTimer.Stop();
+                    return new ModelTurnOutcome(
+                        textBuilder.ToString(),
+                        [],
+                        finishReason,
+                        promptTokens,
+                        completionTokens,
+                        generationDuration,
+                        promptDuration,
+                        requestTimer.Elapsed,
+                        rateKey,
+                        InterruptedByProviderError: true);
+                }
+
                 var retryText = $"Model unavailable ({ShortModelError(ex.Message)}); retrying automatically in {Math.Ceiling(retryDelay.TotalSeconds):0}s. Press Stop to cancel.";
                 _logger.LogWarning(
                     ex,
@@ -782,6 +842,7 @@ public sealed class AgentExecutionLoop
                     Iteration = iteration,
                     Text = retryText,
                 });
+                extendTimeoutForWait?.Invoke(retryDelay);
                 await _delayAsync(retryDelay, token).ConfigureAwait(false);
             }
 
@@ -890,7 +951,8 @@ public sealed class AgentExecutionLoop
         TimeSpan? GenerationDuration,
         TimeSpan? PromptDuration,
         TimeSpan Elapsed,
-        string RateKey);
+        string RateKey,
+        bool InterruptedByProviderError = false);
 
     /// <summary>
     /// Executes one iteration's model-requested tool calls: either a parallel batch of read-only tools or the
@@ -2390,8 +2452,9 @@ public sealed class AgentExecutionLoop
         return string.IsNullOrEmpty(suffix) ? label : $"{label}: {suffix}";
     }
 
-    private static bool ShouldRetryModelTurn(ProviderException exception, bool noTextEmitted) =>
-        noTextEmitted
+    // A zero-quota model can never recover by waiting (ChatService already tried the fallbacks), so do not spin on it.
+    private static bool ShouldRetryModelTurn(ProviderException exception) =>
+        !exception.IsZeroQuota
         && (exception.IsTransient
             || exception.RetryAfter is not null
             || exception.IsDailyQuota
@@ -2401,7 +2464,7 @@ public sealed class AgentExecutionLoop
     {
         if (exception.RetryAfter is { } retryAfter && retryAfter > TimeSpan.Zero)
         {
-            var seconds = Math.Min(180, Math.Max(2, retryAfter.TotalSeconds + 1));
+            var seconds = Math.Min(300, Math.Max(2, retryAfter.TotalSeconds + 1));
             return TimeSpan.FromSeconds(seconds);
         }
 

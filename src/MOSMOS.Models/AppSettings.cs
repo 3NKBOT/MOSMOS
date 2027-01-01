@@ -102,6 +102,12 @@ public sealed record AppSettings
     /// <summary>Absolute path of the authorized workspace folder for agent tasks. Null when no workspace is selected.</summary>
     public string? WorkspacePath { get; init; }
 
+    /// <summary>Whether the composer's access-permission selector is in Full access mode instead of Ask first.</summary>
+    public bool FullAccess { get; init; }
+
+    /// <summary>Whether the composer's agent mode selector is in Plan mode instead of Build mode.</summary>
+    public bool PlanMode { get; init; }
+
     /// <summary>Workspace-relative tool rules evaluated before a tool runs. Deny wins over allow.</summary>
     public List<ToolPermissionRule> ToolPermissionRules { get; init; } = [];
 
@@ -143,4 +149,19 @@ public sealed record AppSettings
 
     /// <summary>Auto-approve the built-in safe read-only commands (git status/diff/log, dotnet build/test) in trusted workspaces.</summary>
     public bool AutoApproveSafeCommands { get; init; }
+
+    /// <summary>Last remembered window left coordinate.</summary>
+    public double? WindowLeft { get; init; }
+
+    /// <summary>Last remembered window top coordinate.</summary>
+    public double? WindowTop { get; init; }
+
+    /// <summary>Last remembered window width.</summary>
+    public double? WindowWidth { get; init; }
+
+    /// <summary>Last remembered window height.</summary>
+    public double? WindowHeight { get; init; }
+
+    /// <summary>Last remembered window state (Normal or Maximized).</summary>
+    public string? WindowState { get; init; }
 }
