@@ -49,6 +49,14 @@
                                 ToolTip="{DynamicResource Loc.CodePreview.CopyTip}"
                                 AutomationProperties.Name="Copy previewed code"
                                 Margin="0,0,2,0" />
+                        <Button x:Name="OpenInBrowserButton"
+                                Content="{DynamicResource Loc.CodePreview.OpenInBrowser}"
+                                Style="{StaticResource CodeBlockButtonStyle}"
+                                Click="OpenInBrowserClick"
+                                Visibility="{Binding IsHtmlFile, Converter={StaticResource BoolToVisibility}}"
+                                ToolTip="{DynamicResource Loc.CodePreview.OpenInBrowserTip}"
+                                AutomationProperties.Name="Preview HTML file in the built-in browser"
+                                Margin="0,0,2,0" />
                         <Button x:Name="OpenEditorButton"
                                 Content="{DynamicResource Loc.Common.OpenEditor}"
                                 Style="{StaticResource CodeBlockButtonStyle}"

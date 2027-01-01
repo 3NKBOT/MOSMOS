@@ -1045,6 +1045,14 @@
                                                Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                                                VerticalAlignment="Center" />
                                 </Button>
+                                <Button Style="{StaticResource HeaderIconButtonStyle}" Click="OpenBrowserClick"
+                                        ToolTip="{DynamicResource Loc.Tip.OpenBrowser}"
+                                        AutomationProperties.Name="Open built-in browser">
+                                    <Path Width="17" Height="17" Stretch="Uniform" Fill="{x:Null}"
+                                          Data="M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 M1.5,8 H14.5 M8,1.5 C5.4,4 5.4,12 8,14.5 M8,1.5 C10.6,4 10.6,12 8,14.5"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                                          StrokeThickness="1.3" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                </Button>
                                 <Button Content="{DynamicResource Loc.Chat.Changes}" Style="{StaticResource GhostButtonStyle}" Click="OpenChanges"
                                         Margin="0,0,2,0"
                                         Visibility="{Binding HasWorkspace, Converter={StaticResource BoolToVisibility}}"
@@ -2609,7 +2617,8 @@
                     Visibility="{Binding CodePreview.IsOpen, Converter={StaticResource BoolToVisibility}}"
                     Background="{DynamicResource SettingsContentBrush}">
                 <local:CodePreviewPanelView DataContext="{Binding CodePreview}"
-                                            OpenEditorRequested="PreviewPanelOpenEditorRequested" />
+                                            OpenEditorRequested="PreviewPanelOpenEditorRequested"
+                                            OpenInBrowserRequested="PreviewPanelOpenInBrowserRequested" />
             </Border>
         </Grid>
 

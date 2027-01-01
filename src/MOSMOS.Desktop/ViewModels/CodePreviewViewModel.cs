@@ -25,6 +25,7 @@ public sealed class CodePreviewViewModel : ObservableObject
     private int? _highlightLine;
     private bool _isExternal;
     private string? _filePath;
+    private string? _fullPath;
     private bool _isTruncated;
     private bool _canOpenEditor;
     private int _loadVersion;
@@ -158,6 +159,21 @@ public sealed class CodePreviewViewModel : ObservableObject
         private set => SetProperty(ref _canOpenEditor, value);
     }
 
+    /// <summary>Absolute path of the previewed file, or null for snippets.</summary>
+    public string? FullPath
+    {
+        get => _fullPath;
+        private set
+        {
+            if (SetProperty(ref _fullPath, value))
+            {
+                OnPropertyChanged(nameof(IsHtmlFile));
+            }
+        }
+    }
+
+    public bool IsHtmlFile => BrowserAddressResolver.IsHtmlFile(FullPath);
+
     public bool IsTruncated
     {
         get => _isTruncated;
@@ -282,6 +298,7 @@ public sealed class CodePreviewViewModel : ObservableObject
 
             IsLoading = false;
             IsExternal = isExternal;
+            FullPath = load.FullPath;
             FilePath = isExternal ? null : string.IsNullOrEmpty(load.RelativePath) ? rawPath : load.RelativePath;
             CanOpenEditor = !isExternal && workspaceRoot is not null && FilePath is not null;
             Title = FileDisplayName(load.FullPath);
@@ -314,6 +331,7 @@ public sealed class CodePreviewViewModel : ObservableObject
         HighlightLine = null;
         IsExternal = false;
         FilePath = null;
+        FullPath = null;
         CanOpenEditor = false;
         IsTruncated = false;
         Language = "plaintext";
@@ -347,6 +365,7 @@ public sealed class CodePreviewViewModel : ObservableObject
         IsTruncated = false;
         IsExternal = false;
         FilePath = null;
+        FullPath = null;
         CanOpenEditor = false;
         ErrorMessage = message;
         Title = string.IsNullOrWhiteSpace(path) ? "Preview" : FileDisplayName(path!);

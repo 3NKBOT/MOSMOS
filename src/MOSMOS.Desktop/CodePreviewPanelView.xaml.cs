@@ -29,6 +29,9 @@ public partial class CodePreviewPanelView : UserControl
     /// <summary>Raised when the user asks to open the previewed workspace file in the source editor.</summary>
     public event EventHandler? OpenEditorRequested;
 
+    /// <summary>Raised when the user asks to preview an HTML file in the built-in browser.</summary>
+    public event EventHandler? OpenInBrowserRequested;
+
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (_viewModel is not null)
@@ -237,4 +240,6 @@ public partial class CodePreviewPanelView : UserControl
     }
 
     private void OpenEditorClick(object sender, RoutedEventArgs e) => OpenEditorRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OpenInBrowserClick(object sender, RoutedEventArgs e) => OpenInBrowserRequested?.Invoke(this, EventArgs.Empty);
 }

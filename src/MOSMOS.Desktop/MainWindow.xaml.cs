@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using System.IO;
 using System.Diagnostics;
 using MOSMOS.Core.Text;
+using MOSMOS.Infrastructure.Configuration;
 
 namespace MOSMOS.Desktop;
 
@@ -27,6 +28,9 @@ public partial class MainWindow : Window
     private readonly ProjectContextService _projectContext;
     private readonly ISettingsService _settings;
     private readonly ILogger<ContextMemoryWindow> _contextMemoryLogger;
+    private readonly MOSMOSPaths _paths;
+    private readonly ILogger<BrowserWindow> _browserLogger;
+    private BrowserWindow? _browserWindow;
     private WorkspaceEditorWindow? _editorWindow;
     private string? _editorWindowRoot;
     private ChangeInspectorWindow? _changeInspectorWindow;
@@ -42,7 +46,8 @@ public partial class MainWindow : Window
 
     public MainWindow(MainViewModel viewModel, ILogger<MainWindow> logger, IWorkspaceChangeManager changes,
         IWorkspaceCheckpointService checkpoints, WorkspaceEditingService editing, UnsavedBufferRegistry buffers,
-        ProjectContextService projectContext, ISettingsService settingsService, ILogger<ContextMemoryWindow> contextMemoryLogger)
+        ProjectContextService projectContext, ISettingsService settingsService, ILogger<ContextMemoryWindow> contextMemoryLogger,
+        MOSMOSPaths paths, ILogger<BrowserWindow> browserLogger)
     {
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -53,6 +58,8 @@ public partial class MainWindow : Window
         _projectContext = projectContext;
         _settings = settingsService;
         _contextMemoryLogger = contextMemoryLogger;
+        _paths = paths ?? throw new ArgumentNullException(nameof(paths));
+        _browserLogger = browserLogger ?? throw new ArgumentNullException(nameof(browserLogger));
 
         InitializeComponent();
         DataContext = _viewModel;
@@ -281,6 +288,59 @@ public partial class MainWindow : Window
         if (_viewModel.CodePreview is { CanOpenEditor: true, FilePath: { Length: > 0 } path } preview)
         {
             OpenEditorAt(new WorkspaceOpenRequest(path, preview.HighlightLine));
+        }
+    }
+
+    private void OpenBrowserClick(object sender, RoutedEventArgs e) => OpenBrowser(null);
+
+    private void PreviewPanelOpenInBrowserRequested(object? sender, EventArgs e)
+    {
+        if (_viewModel.CodePreview is { IsHtmlFile: true, FullPath: { Length: > 0 } path })
+        {
+            OpenBrowser(path);
+        }
+    }
+
+    private void OpenBrowser(string? target)
+    {
+        try
+        {
+            if (_browserWindow is not null)
+            {
+                _browserWindow.UpdateWorkspaceRoot(_viewModel.WorkspacePath);
+                if (_browserWindow.WindowState == WindowState.Minimized)
+                {
+                    _browserWindow.WindowState = WindowState.Normal;
+                }
+
+                _browserWindow.Activate();
+                if (!string.IsNullOrWhiteSpace(target))
+                {
+                    _browserWindow.OpenTarget(target);
+                }
+
+                return;
+            }
+
+            var window = new BrowserWindow(_paths, _browserLogger, _viewModel.WorkspacePath) { Owner = this };
+            if (!string.IsNullOrWhiteSpace(target))
+            {
+                window.OpenTarget(target);
+            }
+
+            _browserWindow = window;
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_browserWindow, window))
+                {
+                    _browserWindow = null;
+                }
+            };
+            window.Show();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Opening the built-in browser failed.");
         }
     }
 
