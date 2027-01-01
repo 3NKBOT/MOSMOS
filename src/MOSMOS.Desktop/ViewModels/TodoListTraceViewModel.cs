@@ -10,8 +10,16 @@ public sealed class TodoListTraceViewModel : ChatTraceItem
     private string _goal = string.Empty;
     private string _state = string.Empty;
     private string _raw = string.Empty;
+    private bool _isExpanded = true;
 
     public ObservableCollection<ProjectPlanStepViewModel> Steps { get; } = [];
+
+    /// <summary>Whether the checklist body is visible in the chat card.</summary>
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set => SetProperty(ref _isExpanded, value);
+    }
 
     public string Goal
     {
@@ -49,6 +57,13 @@ public sealed class TodoListTraceViewModel : ChatTraceItem
 
     public void RefreshLanguage() => OnPropertyChanged(nameof(StateLabel));
 
+    public int TotalCount => Steps.Count;
+
+    public int CompletedCount => Steps.Count(step => step.IsCompleted);
+
+    /// <summary>Completion ratio in the 0..1 range used by the card progress bar.</summary>
+    public double ProgressFraction => TotalCount == 0 ? 0 : (double)CompletedCount / TotalCount;
+
     public string ProgressLabel
     {
         get
@@ -58,8 +73,7 @@ public sealed class TodoListTraceViewModel : ChatTraceItem
                 return string.Empty;
             }
 
-            var completed = Steps.Count(step => step.IsCompleted);
-            return $"{completed}/{Steps.Count}";
+            return $"{CompletedCount}/{TotalCount}";
         }
     }
 
@@ -74,6 +88,9 @@ public sealed class TodoListTraceViewModel : ChatTraceItem
             Steps.Add(step);
         }
 
+        OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(CompletedCount));
+        OnPropertyChanged(nameof(ProgressFraction));
         OnPropertyChanged(nameof(ProgressLabel));
     }
 }

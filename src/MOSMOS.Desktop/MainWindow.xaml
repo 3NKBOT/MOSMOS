@@ -123,6 +123,49 @@
                 </MultiDataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- Todo-list card collapse chevron: points down when collapsed and up when expanded. -->
+        <Style x:Key="TodoCollapseButtonStyle" TargetType="{x:Type ToggleButton}">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                        <Border x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="7"
+                                BorderBrush="Transparent" BorderThickness="1">
+                            <Path x:Name="Chevron" Width="10" Height="6" Stretch="Uniform" Fill="{x:Null}"
+                                  Data="M1,4.5 L5,0.5 L9,4.5"
+                                  Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.5"
+                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <RotateTransform Angle="180" />
+                                </Path.RenderTransform>
+                            </Path>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource HoverBrush}" />
+                                <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chevron" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="0" />
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource FocusRingBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="HeaderChipStyle" TargetType="{x:Type Border}">
             <Setter Property="Background" Value="{DynamicResource SettingsCardBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource SettingsBorderBrush}" />
@@ -1366,31 +1409,38 @@
                                 </DataTemplate>
                                 <DataTemplate x:Key="TodoListTraceTemplate" DataType="{x:Type vm:TodoListTraceViewModel}">
                                     <Border Background="{DynamicResource ChatCardBrush}" BorderBrush="{DynamicResource ChatBorderBrush}"
-                                            BorderThickness="1" CornerRadius="12" Padding="14,11,14,12" Margin="0,4,0,12"
+                                            BorderThickness="1" CornerRadius="14" Margin="0,4,0,12"
                                             ToolTip="{Binding Raw}" AutomationProperties.Name="Todo list">
                                         <StackPanel>
-                                            <Grid Margin="0,0,0,8">
+                                            <Grid Margin="14,12,10,10">
                                                 <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Path Width="14" Height="14" Stretch="Uniform" Fill="{x:Null}"
+                                                <Border Width="30" Height="30" CornerRadius="9" VerticalAlignment="Center"
+                                                        Background="{DynamicResource ChatAccentSoftBrush}"
+                                                        BorderBrush="{DynamicResource ChatAccentBorderBrush}" BorderThickness="1">
+                                                    <Path Width="15" Height="15" Stretch="Uniform" Fill="{x:Null}"
                                                           Data="M2.5,2.5 H13.5 V13.5 H2.5 Z M5,7 L7.2,9.2 L11.5,4.8"
-                                                          Stroke="{DynamicResource ChatAccentBrush}" StrokeThickness="1.4"
+                                                          Stroke="{DynamicResource ChatAccentBrush}" StrokeThickness="1.5"
                                                           StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                          VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                    <TextBlock Text="{DynamicResource Loc.Chat.TodoList}" FontFamily="{StaticResource MonoFont}" FontSize="10.5"
-                                                               FontWeight="SemiBold" Foreground="{DynamicResource ChatAccentBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Goal}" FontSize="13.5" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                               VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding Goal}" />
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="10,0,10,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource Loc.Chat.TodoList}" FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ChatAccentBrush}" />
+                                                    <TextBlock Text="{Binding Goal}" FontSize="14" FontWeight="SemiBold"
+                                                               FlowDirection="{DynamicResource TextFlowDirection}"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,1,0,0"
+                                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Goal}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="1" Text="{Binding ProgressLabel}" FontFamily="{StaticResource MonoFont}"
-                                                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
-                                                           Margin="10,0,8,0" />
-                                                <Border Grid.Column="2" CornerRadius="6" Padding="7,2" BorderThickness="1" VerticalAlignment="Center">
+                                                <TextBlock Grid.Column="2" Text="{Binding ProgressLabel}" FontFamily="{StaticResource MonoFont}"
+                                                           FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <Border Grid.Column="3" CornerRadius="7" Padding="8,3" BorderThickness="1" VerticalAlignment="Center">
                                                     <Border.Style>
                                                         <Style TargetType="{x:Type Border}">
                                                             <Setter Property="Background" Value="{DynamicResource ChatAccentSoftBrush}" />
@@ -1424,54 +1474,160 @@
                                                         </TextBlock.Style>
                                                     </TextBlock>
                                                 </Border>
+                                                <ToggleButton Grid.Column="4" Margin="8,0,0,0"
+                                                              IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                              Style="{StaticResource TodoCollapseButtonStyle}"
+                                                              AutomationProperties.Name="Toggle task list" />
                                             </Grid>
-                                            <ItemsControl ItemsSource="{Binding Steps}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate DataType="{x:Type vm:ProjectPlanStepViewModel}">
-                                                        <Grid Margin="0,3,0,3">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="18" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Grid.Column="0" Text="{Binding Glyph}" FontFamily="{StaticResource MonoFont}"
-                                                                       FontSize="13" VerticalAlignment="Top" Margin="0,1,0,0">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="{x:Type TextBlock}">
-                                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                            <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+                                                <ProgressBar Height="4" Margin="14,0,14,12" Minimum="0" Maximum="1"
+                                                             Value="{Binding ProgressFraction, Mode=OneWay}" IsHitTestVisible="False">
+                                                    <ProgressBar.Style>
+                                                        <Style TargetType="{x:Type ProgressBar}">
+                                                            <Setter Property="Background" Value="{DynamicResource ChatBorderBrush}" />
+                                                            <Setter Property="Foreground" Value="{DynamicResource ChatAccentBrush}" />
+                                                            <Setter Property="BorderThickness" Value="0" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding State}" Value="completed">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ChatSuccessBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding State}" Value="interrupted">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ChatDangerBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ProgressBar.Style>
+                                                    <ProgressBar.Template>
+                                                        <ControlTemplate TargetType="{x:Type ProgressBar}">
+                                                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}"
+                                                                    CornerRadius="2" ClipToBounds="True">
+                                                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
+                                                                        Background="{TemplateBinding Foreground}" CornerRadius="2" />
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </ProgressBar.Template>
+                                                </ProgressBar>
+                                                <ItemsControl ItemsSource="{Binding Steps}" Margin="8,0,8,8">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type vm:ProjectPlanStepViewModel}">
+                                                            <Border Margin="0,1" CornerRadius="9" Padding="8,7,10,7">
+                                                                <Border.Style>
+                                                                    <Style TargetType="{x:Type Border}">
+                                                                        <Setter Property="Background" Value="Transparent" />
                                                                         <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource ChatSuccessBrush}" />
-                                                                            </DataTrigger>
                                                                             <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource ChatAccentBrush}" />
+                                                                                <Setter Property="Background" Value="{DynamicResource ChatAccentSoftBrush}" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="14.5"
-                                                                       TextWrapping="Wrap" LineHeight="21">
-                                                                <TextBlock.Style>
-                                                                    <Style TargetType="{x:Type TextBlock}">
-                                                                        <Setter Property="FlowDirection" Value="{DynamicResource TextFlowDirection}" />
-                                                                        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                                                                <Setter Property="FontWeight" Value="SemiBold" />
-                                                                            </DataTrigger>
-                                                                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                                                                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
-                                                                                <Setter Property="TextDecorations" Value="Strikethrough" />
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </TextBlock.Style>
-                                                            </TextBlock>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                                                </Border.Style>
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="24" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Grid Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,0,0">
+                                                                        <!-- Pending step: hollow muted ring. -->
+                                                                        <Ellipse Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.3" Opacity="0.45">
+                                                                            <Ellipse.Style>
+                                                                                <Style TargetType="{x:Type Ellipse}">
+                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                        </DataTrigger>
+                                                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Ellipse.Style>
+                                                                        </Ellipse>
+                                                                        <!-- Completed step: filled green circle with check mark. -->
+                                                                        <Grid>
+                                                                            <Grid.Style>
+                                                                                <Style TargetType="{x:Type Grid}">
+                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Grid.Style>
+                                                                            <Ellipse Fill="{DynamicResource ChatSuccessSoftBrush}"
+                                                                                     Stroke="{DynamicResource ChatSuccessBrush}" StrokeThickness="1.2" />
+                                                                            <Path Width="10" Height="10" Stretch="Uniform" Fill="{x:Null}"
+                                                                                  Data="M2.5,5.5 L5,8 L9.5,3"
+                                                                                  Stroke="{DynamicResource ChatSuccessBrush}" StrokeThickness="1.8"
+                                                                                  StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                        </Grid>
+                                                                        <!-- Active step: amber ring with a pulsing core. -->
+                                                                        <Grid>
+                                                                            <Grid.Style>
+                                                                                <Style TargetType="{x:Type Grid}">
+                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Grid.Style>
+                                                                            <Ellipse Fill="{DynamicResource ChatAccentSoftBrush}"
+                                                                                     Stroke="{DynamicResource ChatAccentBrush}" StrokeThickness="1.6" />
+                                                                            <Ellipse Width="6" Height="6" Fill="{DynamicResource ChatAccentBrush}"
+                                                                                     HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                                <Ellipse.Style>
+                                                                                    <Style TargetType="{x:Type Ellipse}">
+                                                                                        <Style.Triggers>
+                                                                                            <MultiDataTrigger>
+                                                                                                <MultiDataTrigger.Conditions>
+                                                                                                    <Condition Binding="{Binding DataContext.Settings.ReducedMotion, RelativeSource={RelativeSource AncestorType={x:Type Window}}}" Value="False" />
+                                                                                                </MultiDataTrigger.Conditions>
+                                                                                                <MultiDataTrigger.EnterActions>
+                                                                                                    <BeginStoryboard Name="TodoStepPulse">
+                                                                                                        <Storyboard AutoReverse="True" RepeatBehavior="Forever">
+                                                                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.25" Duration="0:0:0.65" />
+                                                                                                        </Storyboard>
+                                                                                                    </BeginStoryboard>
+                                                                                                </MultiDataTrigger.EnterActions>
+                                                                                                <MultiDataTrigger.ExitActions>
+                                                                                                    <RemoveStoryboard BeginStoryboardName="TodoStepPulse" />
+                                                                                                </MultiDataTrigger.ExitActions>
+                                                                                            </MultiDataTrigger>
+                                                                                        </Style.Triggers>
+                                                                                    </Style>
+                                                                                </Ellipse.Style>
+                                                                            </Ellipse>
+                                                                        </Grid>
+                                                                    </Grid>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="14"
+                                                                               TextWrapping="Wrap" LineHeight="20">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="{x:Type TextBlock}">
+                                                                                <Setter Property="FlowDirection" Value="{DynamicResource TextFlowDirection}" />
+                                                                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                                                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                                                        <Setter Property="TextDecorations" Value="Strikethrough" />
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
