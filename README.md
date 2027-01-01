@@ -11,7 +11,7 @@ A Windows desktop autonomous coding agent built with **C# / .NET 10** and **WPF*
 - **Multi-provider streaming:** Native adapters for Ollama, OpenAI-compatible, Anthropic Messages, and Google Gemini, with automatic local engine discovery (Ollama, LM Studio, Strata), retries, and fallback models.
 - **Autonomous agent:** Explicit **Build** and **Plan** modes, 35+ local tools (workspace inspection, `apply_patch`, C# Roslyn code intelligence, web search/reading, background jobs, `ask_user`, and approval-gated Windows desktop computer use), plus HTTP and stdio MCP tools.
 - **Safety & verification:** Workspace-contained file operations, layered deny-first permissions, disk-verified edits, automatic `.NET` build/test verification, change journal, and Git/local checkpoints with rollback.
-- **Built-in browser:** WebView2 browser window for previewing local HTML pages (with relative assets) and browsing the web from an address bar, plus a **Browser** action on HTML files in the code preview.
+- **Built-in browser:** tabbed side panel (alongside the code preview) with a WebView2 browser for previewing local HTML pages (with relative assets) and browsing the web from an address bar, plus a **Browser** action on HTML files in the code preview.
 - **Context & extensibility:** Project memory, `AGENTS.md`/`CLAUDE.md` instructions, `@` mentions, compaction v2, lifecycle hooks, `SKILL.md` packs, `.mosmos/agents/*.md` custom agents, and headless `--exec` CLI mode.
 
 ## Build, Test, and Run

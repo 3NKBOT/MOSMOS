@@ -29,8 +29,7 @@ public partial class MainWindow : Window
     private readonly ISettingsService _settings;
     private readonly ILogger<ContextMemoryWindow> _contextMemoryLogger;
     private readonly MOSMOSPaths _paths;
-    private readonly ILogger<BrowserWindow> _browserLogger;
-    private BrowserWindow? _browserWindow;
+    private readonly ILogger<BrowserPanelView> _browserLogger;
     private WorkspaceEditorWindow? _editorWindow;
     private string? _editorWindowRoot;
     private ChangeInspectorWindow? _changeInspectorWindow;
@@ -47,7 +46,7 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel, ILogger<MainWindow> logger, IWorkspaceChangeManager changes,
         IWorkspaceCheckpointService checkpoints, WorkspaceEditingService editing, UnsavedBufferRegistry buffers,
         ProjectContextService projectContext, ISettingsService settingsService, ILogger<ContextMemoryWindow> contextMemoryLogger,
-        MOSMOSPaths paths, ILogger<BrowserWindow> browserLogger)
+        MOSMOSPaths paths, ILogger<BrowserPanelView> browserLogger)
     {
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -62,6 +61,7 @@ public partial class MainWindow : Window
         _browserLogger = browserLogger ?? throw new ArgumentNullException(nameof(browserLogger));
 
         InitializeComponent();
+        BrowserPanel.Initialize(_paths, _browserLogger);
         DataContext = _viewModel;
         AddHandler(ChatTextBlock.FileLinkClickedEvent, new RoutedEventHandler(OnChatFileLinkClicked));
         AddHandler(ChatTextBlock.CodePreviewRequestedEvent, new RoutedEventHandler(OnCodePreviewRequested));
@@ -305,38 +305,11 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (_browserWindow is not null)
-            {
-                _browserWindow.UpdateWorkspaceRoot(_viewModel.WorkspacePath);
-                if (_browserWindow.WindowState == WindowState.Minimized)
-                {
-                    _browserWindow.WindowState = WindowState.Normal;
-                }
-
-                _browserWindow.Activate();
-                if (!string.IsNullOrWhiteSpace(target))
-                {
-                    _browserWindow.OpenTarget(target);
-                }
-
-                return;
-            }
-
-            var window = new BrowserWindow(_paths, _browserLogger, _viewModel.WorkspacePath) { Owner = this };
+            _viewModel.ShowBrowserTab();
             if (!string.IsNullOrWhiteSpace(target))
             {
-                window.OpenTarget(target);
+                BrowserPanel.OpenTarget(target);
             }
-
-            _browserWindow = window;
-            window.Closed += (_, _) =>
-            {
-                if (ReferenceEquals(_browserWindow, window))
-                {
-                    _browserWindow = null;
-                }
-            };
-            window.Show();
         }
         catch (Exception ex)
         {
@@ -755,7 +728,7 @@ public partial class MainWindow : Window
         {
             "Sidebar" => LeftSidebarBorder.Width,
             "Workspace" => WorkspacePanelBorder.Width,
-            "Preview" => CodePreviewPanelBorder.Width,
+            "Preview" => SidePanelBorder.Width,
             _ => 0
         };
     }
@@ -781,7 +754,7 @@ public partial class MainWindow : Window
                 WorkspacePanelBorder.Width = Math.Clamp(_panelResizeStartWidth + dx, 230.0, Math.Min(680.0, maxForTarget));
                 break;
             case "Preview":
-                CodePreviewPanelBorder.Width = Math.Clamp(_panelResizeStartWidth - dx, 320.0, Math.Min(920.0, maxForTarget));
+                SidePanelBorder.Width = Math.Clamp(_panelResizeStartWidth - dx, 320.0, Math.Min(920.0, maxForTarget));
                 break;
         }
     }
@@ -797,9 +770,9 @@ public partial class MainWindow : Window
         {
             total += WorkspacePanelBorder.Width;
         }
-        if (except != "Preview" && CodePreviewPanelBorder.Visibility == Visibility.Visible)
+        if (except != "Preview" && SidePanelBorder.Visibility == Visibility.Visible)
         {
-            total += CodePreviewPanelBorder.Width;
+            total += SidePanelBorder.Width;
         }
         return total;
     }

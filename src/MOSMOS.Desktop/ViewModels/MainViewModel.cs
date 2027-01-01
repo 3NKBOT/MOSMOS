@@ -90,6 +90,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly RelayCommand _useQuestionOptionCommand;
     private readonly RelayCommand _toggleWorkspacePanelCommand;
     private readonly RelayCommand _toggleCodePreviewCommand;
+    private readonly RelayCommand _selectCodePreviewTabCommand;
+    private readonly RelayCommand _selectBrowserTabCommand;
+    private readonly RelayCommand _closeSidePanelCommand;
+    private bool _isSidePanelOpen;
+    private int _selectedSidePanelTab;
     private readonly RelayCommand _openToolPreviewCommand;
     private readonly RelayCommand _openImagePreviewCommand;
     private readonly RelayCommand _closeImagePreviewCommand;
@@ -368,6 +373,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             parameter => IsQuestionPending && parameter is string);
         _toggleWorkspacePanelCommand = new RelayCommand(ToggleWorkspacePanel, () => HasWorkspace);
         _toggleCodePreviewCommand = new RelayCommand(ToggleCodePreview);
+        _selectCodePreviewTabCommand = new RelayCommand(ShowCodePreviewTab);
+        _selectBrowserTabCommand = new RelayCommand(ShowBrowserTab);
+        _closeSidePanelCommand = new RelayCommand(CloseSidePanel);
         _openToolPreviewCommand = new RelayCommand(
             parameter => { if (parameter is ToolActivityViewModel activity && activity.CanOpenPreview) _ = OpenFilePreviewAsync(new FileReference(activity.FilePath)); },
             parameter => parameter is ToolActivityViewModel activity && activity.CanOpenPreview);
@@ -432,6 +440,30 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public WorkspacePanelViewModel WorkspacePanel => _workspacePanel;
 
     public CodePreviewViewModel CodePreview => _codePreview;
+
+    public bool IsSidePanelOpen
+    {
+        get => _isSidePanelOpen;
+        private set => SetProperty(ref _isSidePanelOpen, value);
+    }
+
+    /// <summary>0 = code preview, 1 = built-in browser.</summary>
+    public int SelectedSidePanelTab
+    {
+        get => _selectedSidePanelTab;
+        private set
+        {
+            if (SetProperty(ref _selectedSidePanelTab, Math.Clamp(value, 0, 1)))
+            {
+                OnPropertyChanged(nameof(IsCodePreviewTabSelected));
+                OnPropertyChanged(nameof(IsBrowserTabSelected));
+            }
+        }
+    }
+
+    public bool IsCodePreviewTabSelected => _selectedSidePanelTab == 0;
+
+    public bool IsBrowserTabSelected => _selectedSidePanelTab == 1;
 
     public ChatImageViewModel? PreviewImage
     {
@@ -502,6 +534,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ICommand ToggleWorkspacePanelCommand => _toggleWorkspacePanelCommand;
 
     public ICommand ToggleCodePreviewCommand => _toggleCodePreviewCommand;
+
+    public ICommand SelectCodePreviewTabCommand => _selectCodePreviewTabCommand;
+
+    public ICommand SelectBrowserTabCommand => _selectBrowserTabCommand;
+
+    public ICommand CloseSidePanelCommand => _closeSidePanelCommand;
 
     public ICommand OpenToolPreviewCommand => _openToolPreviewCommand;
 

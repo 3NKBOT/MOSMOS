@@ -9,7 +9,7 @@
              d:DesignWidth="460">
     <Border Background="{DynamicResource SettingsContentBrush}"
             BorderBrush="{DynamicResource SettingsDividerBrush}"
-            BorderThickness="1,0,0,0">
+            BorderThickness="0">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -63,15 +63,7 @@
                                 Click="OpenEditorClick"
                                 Visibility="{Binding CanOpenEditor, Converter={StaticResource BoolToVisibility}}"
                                 ToolTip="{DynamicResource Loc.CodePreview.OpenInEditorTip}"
-                                AutomationProperties.Name="Open previewed file in source editor"
-                                Margin="0,0,2,0" />
-                        <Button Content="✕"
-                                Style="{StaticResource GhostButtonStyle}"
-                                Command="{Binding CloseCommand}"
-                                Padding="7,2"
-                                FontSize="13"
-                                ToolTip="{DynamicResource Loc.CodePreview.CloseTip}"
-                                AutomationProperties.Name="Close code preview panel" />
+                                AutomationProperties.Name="Open previewed file in source editor" />
                     </StackPanel>
                 </Grid>
             </Border>

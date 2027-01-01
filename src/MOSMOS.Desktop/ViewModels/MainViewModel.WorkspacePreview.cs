@@ -45,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        FocusCodePreviewTab();
         _codePreview.OpenSnippet(request.Code, request.Language, request.Title);
     }
 
@@ -58,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        FocusCodePreviewTab();
         await _codePreview.OpenFileAsync(_workspacePath, reference);
     }
 
@@ -94,14 +96,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void ToggleCodePreview()
     {
-        if (_codePreview.IsOpen)
+        if (IsSidePanelOpen && SelectedSidePanelTab == 0)
         {
-            _codePreview.Close();
+            CloseSidePanel();
         }
         else
         {
+            ShowCodePreviewTab();
+        }
+    }
+
+    public void ShowBrowserTab()
+    {
+        SelectedSidePanelTab = 1;
+        IsSidePanelOpen = true;
+    }
+
+    private void ShowCodePreviewTab()
+    {
+        SelectedSidePanelTab = 0;
+        IsSidePanelOpen = true;
+        if (!_codePreview.IsOpen)
+        {
             _codePreview.OpenEmpty();
         }
+    }
+
+    private void FocusCodePreviewTab()
+    {
+        SelectedSidePanelTab = 0;
+        IsSidePanelOpen = true;
+    }
+
+    private void CloseSidePanel()
+    {
+        _codePreview.Close();
+        IsSidePanelOpen = false;
     }
 
     private async Task TryOpenImageFilePreviewAsync(string path)

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using MOSMOS.Core.Localization;
@@ -16,20 +17,25 @@ using MOSMOS.Tools.Editing;
 namespace MOSMOS.Desktop;
 
 /// <summary>
-/// Built-in browser window for previewing local HTML pages and browsing the web. Local files are served through a
-/// virtual HTTPS host mapped to the workspace (or the file's folder) so relative assets, modules and fetch work like
-/// a normal site while cross-origin access to those files stays denied.
+/// Built-in browser side-panel view for previewing local HTML pages and browsing the web. Local files are served
+/// through a virtual HTTPS host mapped to the workspace (or the file's folder) so relative assets, modules and fetch
+/// work like a normal site while cross-origin access to those files stays denied.
 /// </summary>
-public partial class BrowserWindow : Window
+public partial class BrowserPanelView : UserControl
 {
     private const string PreviewHost = "preview.mosmos.example";
 
-    private readonly MOSMOSPaths _paths;
-    private readonly ILogger<BrowserWindow> _logger;
-    private readonly string _userDataFolder;
-    private readonly string _startPageHtml;
+    public static readonly DependencyProperty WorkspaceRootProperty = DependencyProperty.Register(
+        nameof(WorkspaceRoot),
+        typeof(string),
+        typeof(BrowserPanelView),
+        new PropertyMetadata(null));
+
+    private MOSMOSPaths? _paths;
+    private ILogger<BrowserPanelView> _logger = NullLogger<BrowserPanelView>.Instance;
+    private string _userDataFolder = string.Empty;
+    private string _startPageHtml = string.Empty;
     private CoreWebView2? _core;
-    private string? _workspaceRoot;
     private string? _pendingTarget;
     private string? _localMapRoot;
     private Uri? _lastSystemUri;
@@ -38,28 +44,31 @@ public partial class BrowserWindow : Window
     private bool _initFailed;
     private bool _closed;
 
-    public BrowserWindow(MOSMOSPaths paths, ILogger<BrowserWindow> logger, string? workspaceRoot)
+    public BrowserPanelView()
     {
-        _paths = paths ?? throw new ArgumentNullException(nameof(paths));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _workspaceRoot = workspaceRoot;
-        _userDataFolder = Path.Combine(_paths.RootDirectory, "browser");
-        _startPageHtml = BuildStartPageHtml();
-
         InitializeComponent();
-        SourceInitialized += (_, _) =>
-        {
-            DarkTitleBar.Apply(this);
-            WindowFrame.ApplyRoundedCorners(this, 8);
-        };
         Loaded += OnLoaded;
-        Closed += OnClosed;
+        IsVisibleChanged += OnIsVisibleChanged;
+        Unloaded += OnUnloaded;
         UpdateAddressPlaceholder();
         UpdateNavigationState();
     }
 
-    /// <summary>Updates the workspace used to resolve relative file paths typed in the address bar.</summary>
-    public void UpdateWorkspaceRoot(string? workspaceRoot) => _workspaceRoot = workspaceRoot;
+    /// <summary>Workspace used to resolve relative file paths typed in the address bar.</summary>
+    public string? WorkspaceRoot
+    {
+        get => (string?)GetValue(WorkspaceRootProperty);
+        set => SetValue(WorkspaceRootProperty, value);
+    }
+
+    /// <summary>Provides the profile folder and logger; called once by the main window after construction.</summary>
+    public void Initialize(MOSMOSPaths paths, ILogger<BrowserPanelView> logger)
+    {
+        _paths = paths ?? throw new ArgumentNullException(nameof(paths));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _userDataFolder = Path.Combine(_paths.RootDirectory, "browser");
+        _startPageHtml = BuildStartPageHtml();
+    }
 
     /// <summary>Opens a URL, an absolute or workspace-relative file path, or a search query.</summary>
     public void OpenTarget(string? target)
@@ -82,14 +91,32 @@ public partial class BrowserWindow : Window
         }
     }
 
+    /// <summary>Moves keyboard focus to the address bar, selecting its contents.</summary>
+    public void FocusAddress()
+    {
+        AddressBox.Focus();
+        AddressBox.SelectAll();
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        await InitializeAsync();
+        if (IsVisible)
+        {
+            await InitializeAsync();
+        }
+    }
+
+    private async void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            await InitializeAsync();
+        }
     }
 
     private async Task InitializeAsync()
     {
-        if (_initialized || _initializing || _closed)
+        if (_initialized || _initializing || _closed || _paths is null)
         {
             return;
         }
@@ -127,7 +154,6 @@ public partial class BrowserWindow : Window
             _core.NavigationStarting += OnNavigationStarting;
             _core.SourceChanged += OnSourceChanged;
             _core.NavigationCompleted += OnNavigationCompleted;
-            _core.DocumentTitleChanged += OnDocumentTitleChanged;
             _core.HistoryChanged += OnHistoryChanged;
             _core.NewWindowRequested += OnNewWindowRequested;
             _core.StatusBarTextChanged += OnStatusBarTextChanged;
@@ -192,7 +218,7 @@ public partial class BrowserWindow : Window
             return;
         }
 
-        if (BrowserAddressResolver.TryResolve(pending, _workspaceRoot, out var target, out _))
+        if (BrowserAddressResolver.TryResolve(pending, WorkspaceRoot, out var target, out _))
         {
             _lastSystemUri = target.Uri;
         }
@@ -211,7 +237,7 @@ public partial class BrowserWindow : Window
             return;
         }
 
-        if (!BrowserAddressResolver.TryResolve(input, _workspaceRoot, out var target, out var error))
+        if (!BrowserAddressResolver.TryResolve(input, WorkspaceRoot, out var target, out var error))
         {
             SetStatus(error, isError: true);
             return;
@@ -245,8 +271,9 @@ public partial class BrowserWindow : Window
             return;
         }
 
-        var root = !string.IsNullOrWhiteSpace(_workspaceRoot) && ExternalAttachmentLoader.IsInsideWorkspace(_workspaceRoot, filePath)
-            ? Path.GetFullPath(_workspaceRoot)
+        var workspaceRoot = WorkspaceRoot;
+        var root = !string.IsNullOrWhiteSpace(workspaceRoot) && ExternalAttachmentLoader.IsInsideWorkspace(workspaceRoot, filePath)
+            ? Path.GetFullPath(workspaceRoot)
             : Path.GetDirectoryName(filePath);
         if (string.IsNullOrEmpty(root) || root.Length >= 260)
         {
@@ -291,7 +318,6 @@ public partial class BrowserWindow : Window
         _lastSystemUri = null;
         SetAddress(string.Empty);
         _core.NavigateToString(_startPageHtml);
-        Title = GetText("Loc.Browser.WindowTitle");
         SetStatus(GetText("Loc.Browser.Ready"));
     }
 
@@ -352,13 +378,6 @@ public partial class BrowserWindow : Window
         }
 
         SetStatus($"{GetText("Loc.Browser.LoadFailed")} ({e.WebErrorStatus})", isError: true);
-    }
-
-    private void OnDocumentTitleChanged(object? sender, object e)
-    {
-        var title = _core?.DocumentTitle;
-        var appTitle = GetText("Loc.Browser.WindowTitle");
-        Title = string.IsNullOrWhiteSpace(title) ? appTitle : $"{title.Trim()} — {appTitle}";
     }
 
     private void OnHistoryChanged(object? sender, object e) => UpdateNavigationState();
@@ -521,17 +540,17 @@ public partial class BrowserWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = GetText("Loc.Browser.FileDialogTitle"),
             Filter = GetText("Loc.Browser.FileFilter"),
             CheckFileExists = true,
             Multiselect = false,
         };
-        if (!string.IsNullOrWhiteSpace(_workspaceRoot) && Directory.Exists(_workspaceRoot))
+        var workspaceRoot = WorkspaceRoot;
+        if (!string.IsNullOrWhiteSpace(workspaceRoot) && Directory.Exists(workspaceRoot))
         {
-            dialog.InitialDirectory = _workspaceRoot;
+            dialog.InitialDirectory = workspaceRoot;
         }
 
-        if (dialog.ShowDialog(this) == true)
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true)
         {
             OpenTarget(dialog.FileName);
         }
@@ -556,7 +575,7 @@ public partial class BrowserWindow : Window
         }
     }
 
-    private void WindowPreviewKeyDown(object sender, KeyEventArgs e)
+    private void PanelPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control)
         {
@@ -582,14 +601,7 @@ public partial class BrowserWindow : Window
         }
     }
 
-    private void MinimizeClicked(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void MaximizeClicked(object sender, RoutedEventArgs e) =>
-        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void CloseClicked(object sender, RoutedEventArgs e) => Close();
-
-    private void OnClosed(object? sender, EventArgs e)
+    private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _closed = true;
         if (_core is not null)
@@ -597,7 +609,6 @@ public partial class BrowserWindow : Window
             _core.NavigationStarting -= OnNavigationStarting;
             _core.SourceChanged -= OnSourceChanged;
             _core.NavigationCompleted -= OnNavigationCompleted;
-            _core.DocumentTitleChanged -= OnDocumentTitleChanged;
             _core.HistoryChanged -= OnHistoryChanged;
             _core.NewWindowRequested -= OnNewWindowRequested;
             _core.StatusBarTextChanged -= OnStatusBarTextChanged;
