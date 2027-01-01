@@ -43,7 +43,10 @@ internal static class ProviderHttp
     }
 
     public static ProviderException Timeout(string label, int timeoutSeconds) =>
-        new($"{label} did not complete the request within {timeoutSeconds} seconds.", isTransient: true);
+        new($"{label} did not complete the request within {timeoutSeconds} seconds.", isTransient: true)
+        {
+            IsTimeout = true,
+        };
 
     public static ProviderException NetworkFailure(string label, string baseUrl, HttpRequestException exception) =>
         new($"Could not reach {label} at {baseUrl}: {exception.Message}", innerException: exception, isTransient: true);

@@ -1139,8 +1139,23 @@
                             <Rectangle Fill="{DynamicResource CanvasGradientBrush}" />
                             <Rectangle Fill="{DynamicResource DraftingGridBrush}" Opacity="{DynamicResource DraftingGridOpacity}" />
                         </Grid>
-                        <Rectangle Fill="{DynamicResource ChatWallpaperBrush}" IsHitTestVisible="False"
-                                   Visibility="{Binding Settings.ChatBackgroundPattern, Converter={StaticResource BoolToVisibility}}" />
+                        <Rectangle IsHitTestVisible="False"
+                                   Visibility="{Binding Settings.ChatBackgroundPattern, Converter={StaticResource BoolToVisibility}}">
+                            <Rectangle.Style>
+                                <Style TargetType="{x:Type Rectangle}">
+                                    <Setter Property="Fill" Value="{DynamicResource ChatWallpaperBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CurrentThemeId}" Value="hacker">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Rectangle.Style>
+                        </Rectangle>
+                        <local:MatrixRainBackground IsHitTestVisible="False" ClipToBounds="True"
+                                                    ThemeId="{Binding CurrentThemeId}"
+                                                    PatternEnabled="{Binding Settings.ChatBackgroundPattern}"
+                                                    ReducedMotion="{Binding Settings.ReducedMotion}" />
                         <ListBox x:Name="ChatList"
                                  ItemsSource="{Binding Messages}"
                                  Style="{StaticResource PlainListBoxStyle}"
@@ -1155,225 +1170,47 @@
                                                          LineHeight="27" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,6"
                                                          FlowDirection="{DynamicResource TextFlowDirection}"/>
                                 </DataTemplate>
-                                <!-- Muted collapsible Thought row -->
+                                <!-- Muted collapsible Thought row with status icon, label and single-line preview -->
                                 <DataTemplate x:Key="ThinkingTraceTemplate" DataType="{x:Type vm:ThinkingTraceViewModel}">
-                                    <StackPanel Margin="0,3,0,2">
-                                        <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                                                      Style="{StaticResource TraceToggleStyle}"
-                                                      HorizontalAlignment="Left"
-                                                      Padding="0,3">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Path Data="M0,0 L4,4 L8,0" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
-                                                      StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                    <Path.Style>
-                                                        <Style TargetType="{x:Type Path}">
-                                                            <Setter Property="RenderTransform">
-                                                                <Setter.Value>
-                                                                    <RotateTransform Angle="-90" CenterX="4" CenterY="2" />
-                                                                </Setter.Value>
-                                                            </Setter>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                                                                    <Setter Property="RenderTransform">
-                                                                        <Setter.Value>
-                                                                            <RotateTransform Angle="0" CenterX="4" CenterY="2" />
-                                                                        </Setter.Value>
-                                                                    </Setter>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Path.Style>
-                                                </Path>
-                                                <TextBlock Text="{Binding Label}" FontFamily="{StaticResource MonoFont}" FontSize="13.5"
-                                                           Foreground="{DynamicResource ChatThoughtBrush}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </ToggleButton>
-                                        <!-- Expanded thought: capped height with its own scroll so the header toggle stays in
-                                             reach, plus a Fold toggle at the end so the reader never has to scroll back up. -->
-                                        <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
-                                            <!-- Darker recessed panel so long reasoning reads apart from the chat canvas. -->
-                                            <Border Background="{DynamicResource ThoughtBackgroundBrush}"
-                                                    BorderBrush="{DynamicResource ChatBorderBrush}" BorderThickness="1"
-                                                    CornerRadius="8" Padding="12,10" Margin="16,6,12,4">
-                                                <ScrollViewer MaxHeight="300"
-                                                              VerticalScrollBarVisibility="Auto"
-                                                              HorizontalScrollBarVisibility="Disabled"
-                                                              Focusable="False">
-                                                    <TextBlock Text="{Binding Text}"
-                                                               Margin="0,0,6,2"
-                                                               FontSize="16.5"
-                                                               LineHeight="24"
-                                                               Foreground="{DynamicResource ChatThoughtBrush}"
-                                                               TextWrapping="Wrap"
-                                                               FlowDirection="{DynamicResource TextFlowDirection}" />
-                                                </ScrollViewer>
-                                            </Border>
+                                    <Grid Margin="0,1,0,1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <local:TraceStatusIcon Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0" />
+                                        <StackPanel Grid.Column="1">
                                             <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}"
                                                           Style="{StaticResource TraceToggleStyle}"
-                                                          HorizontalAlignment="Right"
-                                                          Padding="6,2" Margin="0,2,4,2"
-                                                          ToolTip="{DynamicResource Loc.Tip.FoldThought}"
-                                                          AutomationProperties.Name="Fold thought">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="{DynamicResource Loc.Common.Fold}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
-                                                               Foreground="{DynamicResource ChatThoughtBrush}" VerticalAlignment="Center" />
-                                                    <Path Data="M0,4 L4,0 L8,4" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
-                                                          StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                          StrokeLineJoin="Round" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                            </ToggleButton>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </DataTemplate>
-
-                                <!-- Per-tool rows: outlined edit cards, compact inline rows for other tools -->
-                                <DataTemplate x:Key="ToolTraceTemplate" DataType="{x:Type vm:ToolActivityViewModel}">
-                                    <Grid Margin="0,2,0,2">
-                                        <!-- File edit / delete card -->
-                                        <Border x:Name="FileCard"
-                                                Background="{DynamicResource ChatCardBrush}"
-                                                BorderBrush="{DynamicResource ChatBorderBrush}"
-                                                BorderThickness="1"
-                                                CornerRadius="6"
-                                                Padding="10,6,10,6"
-                                                Margin="0,2,0,4">
-                                            <StackPanel>
-                                                <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                                                              Style="{StaticResource TraceToggleStyle}"
-                                                              Padding="2,5">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                            <ColumnDefinition Width="Auto" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <Border Grid.Column="0" Style="{StaticResource ToolIconBadgeStyle}"
-                                                                Background="{Binding IconBadgeBrush}" BorderBrush="{Binding IconBadgeBorderBrush}"
-                                                                VerticalAlignment="Center" Margin="0,0,10,0">
-                                                            <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                                            <Path Data="{Binding IconGeometry}" Width="15" Height="15"
-                                                                  Style="{StaticResource ToolIconGlyphStyle}"
-                                                                  Stroke="{Binding IconBrush}" />
-                                                        </Border>
-                                                        <TextBlock Grid.Column="1" Text="{Binding HeaderText}" FontFamily="{StaticResource MonoFont}" FontSize="14.5" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"
-                                                                   VerticalAlignment="Center" ToolTip="{Binding HeaderText}" />
-                                                        <TextBlock Grid.Column="2" Text="{Binding AddedText}"
-                                                                   Visibility="{Binding HasAddedLines, Converter={StaticResource BoolToVisibility}}"
-                                                                   FontFamily="{StaticResource MonoFont}" FontSize="14.5" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource ChatDiffAddedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding RemovedText}"
-                                                                   Visibility="{Binding HasRemovedLines, Converter={StaticResource BoolToVisibility}}"
-                                                                   FontFamily="{StaticResource MonoFont}" FontSize="14.5" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource ChatDiffRemovedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                        <TextBlock x:Name="CardStatusText" Grid.Column="4" Text="{Binding StatusLabel}"
-                                                                   FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}"
-                                                                   VerticalAlignment="Center" Margin="12,0,0,0" />
-                                                        <Path Grid.Column="6" Data="M0,0 L4,4 L8,0" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
-                                                              StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                              StrokeLineJoin="Round" VerticalAlignment="Center" Margin="10,0,2,0">
-                                                            <Path.Style>
-                                                                <Style TargetType="{x:Type Path}">
-                                                                    <Setter Property="RenderTransform">
-                                                                        <Setter.Value>
-                                                                            <RotateTransform Angle="-90" CenterX="4" CenterY="2" />
-                                                                        </Setter.Value>
-                                                                    </Setter>
-                                                                    <Style.Triggers>
-                                                                        <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                                                                            <Setter Property="RenderTransform">
-                                                                                <Setter.Value>
-                                                                                    <RotateTransform Angle="0" CenterX="4" CenterY="2" />
-                                                                                </Setter.Value>
-                                                                            </Setter>
-                                                                        </DataTrigger>
-                                                                    </Style.Triggers>
-                                                                </Style>
-                                                            </Path.Style>
-                                                        </Path>
-                                                    </Grid>
-                                                </ToggleButton>
-                                                <StackPanel Margin="36,4,4,4" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
-                                                    <DockPanel LastChildFill="True">
-                                                        <Button DockPanel.Dock="Right" Content="{DynamicResource Loc.Common.Preview}"
-                                                                Style="{StaticResource CodeBlockButtonStyle}"
-                                                                Command="{Binding DataContext.OpenToolPreviewCommand, RelativeSource={RelativeSource AncestorType={x:Type ListBox}}}"
-                                                                CommandParameter="{Binding}"
-                                                                Visibility="{Binding CanOpenPreview, Converter={StaticResource BoolToVisibility}}"
-                                                                ToolTip="{DynamicResource Loc.Tip.OpenSidePreview}"
-                                                                AutomationProperties.Name="Preview file in side panel"
-                                                                VerticalAlignment="Top" Margin="8,0,0,0" />
-                                                        <TextBlock Text="{Binding ResultSummary}" FontSize="15" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
-                                                    </DockPanel>
-                                                    <TextBlock Text="{Binding MetaText}" FontSize="13" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
-                                                    <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource ChatBorderBrush}"
-                                                            BorderThickness="1" CornerRadius="5" Padding="9,7" Margin="0,6,0,2"
-                                                            Visibility="{Binding HasResultPreview, Converter={StaticResource BoolToVisibility}}">
-                                                        <local:ChatTextBlock FormattedContent="{Binding ResultPreview}"
-                                                                             CodeLanguage="{Binding PreviewLanguage}"
-                                                                             ReadFileOutput="{Binding IsReadFilePreview}"
-                                                                             FontFamily="{StaticResource MonoFont}" FontSize="14.5"
-                                                                             LineHeight="21" MaxHeight="180"
-                                                                             Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                             ToolTip="{Binding ResultPreview}" />
-                                                    </Border>
-                                                    <ItemsControl ItemsSource="{Binding Images}"
-                                                                  Visibility="{Binding HasImages, Converter={StaticResource BoolToVisibility}}"
-                                                                  ItemTemplate="{StaticResource ChatImageThumbnailTemplate}"
-                                                                  Margin="0,6,0,2">
-                                                        <ItemsControl.ItemsPanel>
-                                                            <ItemsPanelTemplate>
-                                                                <WrapPanel />
-                                                            </ItemsPanelTemplate>
-                                                        </ItemsControl.ItemsPanel>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-
-                                        <!-- Inline tool row (Shell, Read, Search, ...) -->
-                                        <StackPanel x:Name="InlineRow" Margin="0,1,0,3">
-                                            <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}"
-                                                          Style="{StaticResource TraceToggleStyle}"
-                                                          Padding="4,5">
+                                                          Padding="4,3">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="30" />
+                                                        <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <Border Grid.Column="0" Style="{StaticResource ToolIconBadgeStyle}"
-                                                            Background="{Binding IconBadgeBrush}" BorderBrush="{Binding IconBadgeBorderBrush}"
-                                                            VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0,0,4,0">
-                                                        <Border.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Border.RenderTransform>
-                                                        <Path Data="{Binding IconGeometry}" Width="15" Height="15"
-                                                              Style="{StaticResource ToolIconGlyphStyle}"
-                                                              Stroke="{Binding IconBrush}" />
-                                                    </Border>
-                                                    <TextBlock Grid.Column="1" Text="{Binding ActionLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold"
-                                                               Foreground="{DynamicResource ChatThoughtBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding PrimaryText}" FontFamily="{StaticResource MonoFont}" FontSize="14.5"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                                               ToolTip="{Binding PrimaryText}" />
-                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
-                                                        <TextBlock x:Name="InlineStatusText" Text="{Binding StatusLabel}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
-                                                                   FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                                        <Button Content="{DynamicResource Loc.Settings.Cancel}"
-                                                                Command="{Binding DataContext.CancelRunningCommandCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
-                                                                Margin="8,0,0,0" Padding="8,2" FontSize="11" FontWeight="SemiBold"
-                                                                Background="{DynamicResource DangerBrush}" Foreground="{DynamicResource OnAccentBrush}"
-                                                                BorderThickness="0" Cursor="Hand" VerticalAlignment="Center"
-                                                                ToolTip="{DynamicResource Loc.Tip.CancelCommand}" />
-                                                    </StackPanel>
-                                                    <Path Grid.Column="4" Data="M0,0 L4,4 L8,0" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
+                                                    <TextBlock Grid.Column="0" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                                                               FlowDirection="{DynamicResource TextFlowDirection}">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="{x:Type TextBlock}">
+                                                                <Setter Property="Text" Value="{DynamicResource Loc.Activity.Thought}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsComplete}" Value="False">
+                                                                        <Setter Property="Text" Value="{DynamicResource Loc.Activity.Thinking}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Grid.Column="1" Text="·" FontFamily="{StaticResource MonoFont}" FontSize="13.5"
+                                                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,8,0" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding PreviewText}" FontFamily="{StaticResource MonoFont}" FontSize="13.5"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                               FlowDirection="{DynamicResource TextFlowDirection}"
+                                                               ToolTip="{Binding PreviewText}" />
+                                                    <Path Grid.Column="3" Data="M0,0 L4,4 L8,0" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
                                                           StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                                           StrokeLineJoin="Round" VerticalAlignment="Center" Margin="10,0,2,0">
                                                         <Path.Style>
@@ -1397,7 +1234,115 @@
                                                     </Path>
                                                 </Grid>
                                             </ToggleButton>
-                                            <StackPanel Margin="34,2,6,5" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
+                                            <!-- Expanded thought: capped height with its own scroll so the header toggle stays in
+                                                 reach, plus a Fold toggle at the end so the reader never has to scroll back up. -->
+                                            <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}" Margin="4,0,0,0">
+                                                <!-- Darker recessed panel so long reasoning reads apart from the chat canvas. -->
+                                                <Border Background="{DynamicResource ThoughtBackgroundBrush}"
+                                                        BorderBrush="{DynamicResource ChatBorderBrush}" BorderThickness="1"
+                                                        CornerRadius="8" Padding="12,10" Margin="0,6,8,4">
+                                                    <ScrollViewer MaxHeight="300"
+                                                                  VerticalScrollBarVisibility="Auto"
+                                                                  HorizontalScrollBarVisibility="Disabled"
+                                                                  Focusable="False">
+                                                        <TextBlock Text="{Binding Text}"
+                                                                   Margin="0,0,6,2"
+                                                                   FontSize="16.5"
+                                                                   LineHeight="24"
+                                                                   Foreground="{DynamicResource ChatThoughtBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   FlowDirection="{DynamicResource TextFlowDirection}" />
+                                                    </ScrollViewer>
+                                                </Border>
+                                                <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                              Style="{StaticResource TraceToggleStyle}"
+                                                              HorizontalAlignment="Right"
+                                                              Padding="6,2" Margin="0,2,0,2"
+                                                              ToolTip="{DynamicResource Loc.Tip.FoldThought}"
+                                                              AutomationProperties.Name="Fold thought">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{DynamicResource Loc.Common.Fold}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                                                                   Foreground="{DynamicResource ChatThoughtBrush}" VerticalAlignment="Center" />
+                                                        <Path Data="M0,4 L4,0 L8,4" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
+                                                              StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                              StrokeLineJoin="Round" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                    </StackPanel>
+                                                </ToggleButton>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+
+                                <!-- Per-tool rows: status icon + label + single-line preview, click to expand details -->
+                                <DataTemplate x:Key="ToolTraceTemplate" DataType="{x:Type vm:ToolActivityViewModel}">
+                                    <Grid Margin="0,1,0,1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <local:TraceStatusIcon Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0" />
+                                        <StackPanel Grid.Column="1">
+                                            <ToggleButton IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                          Style="{StaticResource TraceToggleStyle}"
+                                                          Padding="4,3">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding TraceLabel}" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="·" FontFamily="{StaticResource MonoFont}" FontSize="13.5"
+                                                               Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,8,0" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding TracePreview}" FontFamily="{StaticResource MonoFont}" FontSize="13.5"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                               ToolTip="{Binding HeaderText}" />
+                                                    <TextBlock Grid.Column="3" Text="{Binding AddedText}"
+                                                               Visibility="{Binding HasAddedLines, Converter={StaticResource BoolToVisibility}}"
+                                                               FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource ChatDiffAddedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                    <TextBlock Grid.Column="4" Text="{Binding RemovedText}"
+                                                               Visibility="{Binding HasRemovedLines, Converter={StaticResource BoolToVisibility}}"
+                                                               FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource ChatDiffRemovedBrush}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                    <Button Grid.Column="5" Content="{DynamicResource Loc.Settings.Cancel}"
+                                                            Command="{Binding DataContext.CancelRunningCommandCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}"
+                                                            Margin="8,0,0,0" Padding="8,2" FontSize="11" FontWeight="SemiBold"
+                                                            Background="{DynamicResource DangerBrush}" Foreground="{DynamicResource OnAccentBrush}"
+                                                            BorderThickness="0" Cursor="Hand" VerticalAlignment="Center"
+                                                            ToolTip="{DynamicResource Loc.Tip.CancelCommand}" />
+                                                    <Path Grid.Column="6" Data="M0,0 L4,4 L8,0" Width="8" Height="5" Stroke="{DynamicResource ChatAccentBrush}"
+                                                          StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          StrokeLineJoin="Round" VerticalAlignment="Center" Margin="10,0,2,0">
+                                                        <Path.Style>
+                                                            <Style TargetType="{x:Type Path}">
+                                                                <Setter Property="RenderTransform">
+                                                                    <Setter.Value>
+                                                                        <RotateTransform Angle="-90" CenterX="4" CenterY="2" />
+                                                                    </Setter.Value>
+                                                                </Setter>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                                        <Setter Property="RenderTransform">
+                                                                            <Setter.Value>
+                                                                                <RotateTransform Angle="0" CenterX="4" CenterY="2" />
+                                                                            </Setter.Value>
+                                                                        </Setter>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Path.Style>
+                                                    </Path>
+                                                </Grid>
+                                            </ToggleButton>
+                                            <StackPanel Margin="4,2,6,6" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}">
                                                 <DockPanel LastChildFill="True">
                                                     <Button DockPanel.Dock="Right" Content="{DynamicResource Loc.Common.Preview}"
                                                             Style="{StaticResource CodeBlockButtonStyle}"
@@ -1434,27 +1379,6 @@
                                             </StackPanel>
                                         </StackPanel>
                                     </Grid>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsCard}" Value="True">
-                                            <Setter TargetName="InlineRow" Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsCard}" Value="False">
-                                            <Setter TargetName="FileCard" Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                                            <Setter TargetName="CardStatusText" Property="Foreground" Value="{DynamicResource ChatAccentBrush}" />
-                                            <Setter TargetName="InlineStatusText" Property="Foreground" Value="{DynamicResource ChatAccentBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsSuccess}" Value="True">
-                                            <Setter TargetName="CardStatusText" Property="Foreground" Value="{DynamicResource ChatSuccessBrush}" />
-                                            <Setter TargetName="InlineStatusText" Property="Foreground" Value="{DynamicResource ChatSuccessBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsFailure}" Value="True">
-                                            <Setter TargetName="CardStatusText" Property="Foreground" Value="{DynamicResource ChatDangerBrush}" />
-                                            <Setter TargetName="InlineStatusText" Property="Foreground" Value="{DynamicResource ChatDangerBrush}" />
-                                            <Setter TargetName="FileCard" Property="BorderBrush" Value="{DynamicResource ChatDangerBrush}" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
                                 </DataTemplate>
                                 <DataTemplate x:Key="SteeringTraceTemplate" DataType="{x:Type vm:SteeringTraceViewModel}">
                                     <Border Background="{DynamicResource ChatAccentSoftBrush}" BorderBrush="{DynamicResource ChatAccentBorderBrush}"
@@ -1708,7 +1632,9 @@
 
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:ChatMessageViewModel}">
-                                    <Grid Margin="{DynamicResource ChatMessageSpacing}">
+                                    <Grid Margin="{DynamicResource ChatMessageSpacing}"
+                                          MaxWidth="{DynamicResource ConversationContentMaxWidth}"
+                                          HorizontalAlignment="Stretch">
                                         <!-- User turn: right-aligned work-order note -->
                                         <Border x:Name="UserBubble"
                                                 Visibility="Collapsed"
@@ -1845,62 +1771,74 @@
                                                               ItemTemplateSelector="{StaticResource ChatTraceSelector}"
                                                               AutomationProperties.Name="Task list"/>
 
-                                                <!-- Fold header: one compact line summarizing edits and commands for this reply. -->
-                                                <Border x:Name="ToolSummaryRow"
-                                                        Visibility="{Binding HasToolActivities, Converter={StaticResource BoolToVisibility}}"
-                                                        Margin="0,2,0,1">
+                                                <!-- Activity log: one collapsible run header with a chronological thought/command timeline. -->
+                                                <StackPanel x:Name="ActivityGroup"
+                                                            Visibility="{Binding HasRunActivities, Converter={StaticResource BoolToVisibility}}"
+                                                            Margin="0,2,0,1">
                                                     <ToggleButton IsChecked="{Binding IsToolListExpanded, Mode=TwoWay}"
                                                                   Style="{StaticResource TraceToggleStyle}"
-                                                                  HorizontalAlignment="Left"
-                                                                  Padding="4,4"
+                                                                  Padding="2,3"
                                                                   ToolTip="{DynamicResource Loc.Tip.ToggleActivityDetails}"
                                                                   AutomationProperties.Name="Show or hide tool activity">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <Path Data="M0,0 L4,4 L8,0" Width="8" Height="5"
-                                                                  Stroke="{DynamicResource ChatAccentBrush}"
-                                                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                                  StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                                <Path.Style>
-                                                                    <Style TargetType="{x:Type Path}">
-                                                                        <Setter Property="RenderTransform">
-                                                                            <Setter.Value>
-                                                                                <RotateTransform Angle="-90" CenterX="4" CenterY="2" />
-                                                                            </Setter.Value>
-                                                                        </Setter>
-                                                                        <Style.Triggers>
-                                                                            <DataTrigger Binding="{Binding IsToolListExpanded}" Value="True">
-                                                                                <Setter Property="RenderTransform">
-                                                                                    <Setter.Value>
-                                                                                        <RotateTransform Angle="0" CenterX="4" CenterY="2" />
-                                                                                    </Setter.Value>
-                                                                                </Setter>
-                                                                            </DataTrigger>
-                                                                        </Style.Triggers>
-                                                                    </Style>
-                                                                </Path.Style>
-                                                            </Path>
-                                                            <TextBlock Text="{Binding ToolSummaryText}"
-                                                                       FontFamily="{StaticResource MonoFont}" FontSize="13.5"
-                                                                       Foreground="{DynamicResource ChatThoughtBrush}"
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Width="22" Height="22" CornerRadius="6"
+                                                                    Background="{DynamicResource ChatCardBrush}"
+                                                                    BorderBrush="{DynamicResource ChatBorderBrush}" BorderThickness="1"
+                                                                    VerticalAlignment="Center" Margin="0,0,10,0">
+                                                                <Path Data="M0,0 L4,4 L8,0" Width="8" Height="5"
+                                                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                                                      StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                    <Path.Style>
+                                                                        <Style TargetType="{x:Type Path}">
+                                                                            <Setter Property="RenderTransform">
+                                                                                <Setter.Value>
+                                                                                    <RotateTransform Angle="-90" CenterX="4" CenterY="2" />
+                                                                                </Setter.Value>
+                                                                            </Setter>
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsToolListExpanded}" Value="True">
+                                                                                    <Setter Property="RenderTransform">
+                                                                                        <Setter.Value>
+                                                                                            <RotateTransform Angle="0" CenterX="4" CenterY="2" />
+                                                                                        </Setter.Value>
+                                                                                    </Setter>
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Path.Style>
+                                                                </Path>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="1" Text="{Binding ActivityHeaderText}"
+                                                                       FontFamily="{StaticResource MonoFont}" FontSize="14.5" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                                                        VerticalAlignment="Center"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding ToolFailureText}"
+                                                                       FlowDirection="{DynamicResource TextFlowDirection}"
+                                                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding ToolFailureText}"
                                                                        Visibility="{Binding HasToolFailures, Converter={StaticResource BoolToVisibility}}"
-                                                                       FontFamily="{StaticResource MonoFont}" FontSize="12"
-                                                                       FontWeight="SemiBold"
+                                                                       FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold"
                                                                        Foreground="{DynamicResource ChatDangerBrush}"
                                                                        VerticalAlignment="Center" Margin="10,0,0,0" />
-                                                        </StackPanel>
+                                                        </Grid>
                                                     </ToggleButton>
-                                                </Border>
-
-                                                <!-- Tool rows grouped directly under the fold header. -->
-                                                <ItemsControl x:Name="ToolList"
-                                                              ItemsSource="{Binding ToolActivities}"
-                                                              ItemTemplate="{StaticResource ToolTraceTemplate}"
-                                                              Visibility="{Binding IsToolListExpanded, Converter={StaticResource BoolToVisibility}}"
-                                                              Margin="0,2,0,0"
-                                                              AutomationProperties.Name="Tool calls"/>
+                                                    <Grid x:Name="ActivityListHost"
+                                                          Visibility="{Binding IsToolListExpanded, Converter={StaticResource BoolToVisibility}}"
+                                                          Margin="0,4,0,2">
+                                                        <Border Width="1" HorizontalAlignment="Left"
+                                                                Margin="13,2,0,8"
+                                                                Background="{DynamicResource ChatBorderBrush}" />
+                                                        <ItemsControl x:Name="RunActivityList"
+                                                                      ItemsSource="{Binding RunActivities}"
+                                                                      ItemTemplateSelector="{StaticResource ChatTraceSelector}"
+                                                                      AutomationProperties.Name="Agent activity" />
+                                                    </Grid>
+                                                </StackPanel>
 
                                                 <ItemsControl x:Name="TraceList"
                                                               ItemsSource="{Binding Timeline}"
@@ -2257,7 +2195,8 @@
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <StackPanel>
+                        <StackPanel MaxWidth="{DynamicResource ConversationContentMaxWidth}"
+                                    HorizontalAlignment="Stretch">
                             <!-- Inline agent question: the ask_user tool pauses the agent and shows its question above the composer. -->
                             <Border x:Name="QuestionPanel" MaxWidth="900" HorizontalAlignment="Stretch"
                                     Margin="0,0,0,10" Padding="18,14,18,16"

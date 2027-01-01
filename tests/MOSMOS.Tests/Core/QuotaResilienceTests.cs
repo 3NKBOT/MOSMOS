@@ -167,6 +167,162 @@ public sealed class QuotaResilienceTests
     }
 
     [Fact]
+    public void ModelCooldownTracker_PreservesReasonAndLongerCooldown()
+    {
+        var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+        var tracker = new ModelCooldownTracker(() => now);
+
+        tracker.ReportCooldown("ollama-local", "slow-model", TimeSpan.FromMinutes(10), ModelCooldownReason.Unresponsive);
+        var unresponsive = tracker.GetCooldown("ollama-local", "slow-model");
+        Assert.NotNull(unresponsive);
+        Assert.Equal(ModelCooldownReason.Unresponsive, unresponsive!.Reason);
+        Assert.Equal(TimeSpan.FromMinutes(10), unresponsive.Remaining);
+
+        tracker.ReportCooldown("ollama-local", "slow-model", TimeSpan.FromMinutes(2), ModelCooldownReason.RateLimit);
+        Assert.Equal(ModelCooldownReason.Unresponsive, tracker.GetCooldown("ollama-local", "slow-model")!.Reason);
+        Assert.Equal(TimeSpan.FromMinutes(10), tracker.GetRemaining("ollama-local", "slow-model"));
+
+        tracker.ReportCooldown("ollama-local", "slow-model", TimeSpan.FromMinutes(15), ModelCooldownReason.RateLimit);
+        Assert.Equal(ModelCooldownReason.RateLimit, tracker.GetCooldown("ollama-local", "slow-model")!.Reason);
+        Assert.Equal(TimeSpan.FromMinutes(15), tracker.GetRemaining("ollama-local", "slow-model"));
+    }
+
+    [Fact]
+    public async Task TimeoutBeforeOutput_IsNotRetried_SwitchesToFallback_AndExcludesModelDuringCooldown()
+    {
+        var primaryAttempts = 0;
+        var fallbackAttempts = 0;
+        var delays = new List<TimeSpan>();
+        var cooldowns = new ModelCooldownTracker();
+        var provider = new FakeChatProvider
+        {
+            Kind = ProviderKind.Gemini,
+            StreamHandler = (_, request, _) =>
+            {
+                if (request.ModelId == "gemini-3-flash-preview")
+                {
+                    primaryAttempts++;
+                    return ThrowStream(new ProviderException("timed out waiting for first token", isTransient: true)
+                    {
+                        IsTimeout = true,
+                    });
+                }
+
+                fallbackAttempts++;
+                return TestStreams.From(ChatStreamEvent.Delta("lite-ok"), ChatStreamEvent.Completed("stop"));
+            },
+        };
+        var settings = WithProviderEnabled(AppSettingsDefaults.Create(), "google-gemini") with
+        {
+            RequestRetries = 5,
+            FallbackProviderId = "google-gemini",
+            FallbackModelId = "gemini-3.1-flash-lite",
+        };
+        var service = CreateService(settings, [provider], delays, cooldowns);
+
+        var first = await StreamAssertions.CollectAsync(service.StreamAsync("google-gemini", GeminiRequest("gemini-3-flash-preview")));
+
+        Assert.Equal(1, primaryAttempts);
+        Assert.Equal(1, fallbackAttempts);
+        Assert.Empty(delays);
+        Assert.Contains(first, e => e.Kind == ChatStreamEventKind.ModelSwitched && e.ModelId == "gemini-3.1-flash-lite");
+        Assert.Contains(first, e => e.TextDelta == "lite-ok");
+        var cooldown = cooldowns.GetCooldown("google-gemini", "gemini-3-flash-preview");
+        Assert.NotNull(cooldown);
+        Assert.Equal(ModelCooldownReason.Unresponsive, cooldown!.Reason);
+        Assert.True(cooldown.Remaining > TimeSpan.FromMinutes(9));
+
+        var second = await StreamAssertions.CollectAsync(service.StreamAsync("google-gemini", GeminiRequest("gemini-3-flash-preview")));
+
+        Assert.Equal(1, primaryAttempts);
+        Assert.Equal(2, fallbackAttempts);
+        Assert.Contains(second, e => e.TextDelta == "lite-ok");
+    }
+
+    [Fact]
+    public async Task UnresponsiveCooldown_AutoSwitchesToFallback_WithoutCallingCooledModel()
+    {
+        using var workspace = new TempDirectory();
+        var cooldowns = new ModelCooldownTracker();
+        cooldowns.ReportCooldown("ollama-local", "slow-model", TimeSpan.FromMinutes(10), ModelCooldownReason.Unresponsive);
+        var delays = new List<TimeSpan>();
+        var provider = new FakeChatProvider
+        {
+            Kind = ProviderKind.Ollama,
+            StreamHandler = (_, request, _) =>
+            {
+                if (request.ModelId == "slow-model")
+                {
+                    return ThrowStream(new ProviderException("unexpected call to cooled-down model"));
+                }
+
+                return TestStreams.From(ChatStreamEvent.Delta("fast-ok"), ChatStreamEvent.Completed("stop"));
+            },
+        };
+        var settings = AppSettingsDefaults.Create() with
+        {
+            RequestRetries = 0,
+            FallbackProviderId = "ollama-local",
+            FallbackModelId = "fast-model",
+        };
+        var service = CreateService(settings, [provider], delays, cooldowns);
+
+        var events = await StreamAssertions.CollectAsync(service.StreamAsync("ollama-local", new ChatRequest
+        {
+            ModelId = "slow-model",
+            Messages = [new ChatMessage(ChatRole.User, "Hi")],
+        }));
+
+        Assert.Contains(events, e => e.Kind == ChatStreamEventKind.ModelSwitched && e.ModelId == "fast-model");
+        Assert.Contains(events, e => e.TextDelta == "fast-ok");
+    }
+
+    [Fact]
+    public async Task ReasoningOnlyStream_TimesOutAtFirstOutputDeadline_AndMarksModelUnresponsive()
+    {
+        var delays = new List<TimeSpan>();
+        var cooldowns = new ModelCooldownTracker();
+        var attempts = 0;
+        var provider = new FakeChatProvider
+        {
+            Kind = ProviderKind.Gemini,
+            StreamHandler = (_, _, token) =>
+            {
+                attempts++;
+                return ReasoningThenHangAsync(token);
+            },
+        };
+        var defaults = WithProviderEnabled(AppSettingsDefaults.Create(), "google-gemini");
+        var settings = defaults with
+        {
+            RequestRetries = 2,
+            Providers = defaults.Providers
+                .Select(provider => string.Equals(provider.Id, "google-gemini", StringComparison.OrdinalIgnoreCase)
+                    ? provider with { TimeoutSeconds = 1 }
+                    : provider)
+                .ToList(),
+        };
+        var service = CreateService(settings, [provider], delays, cooldowns);
+
+        var exception = await Assert.ThrowsAsync<ProviderException>(
+            () => StreamAssertions.CollectAsync(service.StreamAsync("google-gemini", GeminiRequest("gemini-3-flash-preview"))));
+
+        Assert.True(exception.IsTimeout);
+        Assert.Empty(delays);
+        Assert.Equal(1, attempts);
+        var cooldown = cooldowns.GetCooldown("google-gemini", "gemini-3-flash-preview");
+        Assert.NotNull(cooldown);
+        Assert.Equal(ModelCooldownReason.Unresponsive, cooldown!.Reason);
+    }
+
+    private static async IAsyncEnumerable<ChatStreamEvent> ReasoningThenHangAsync(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        yield return ChatStreamEvent.Reasoning("still thinking");
+        await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+    }
+
+    [Fact]
     public async Task PerMinute429_WithoutRetryAfter_WaitsAtLeastFifteenSeconds_BeforeRetrying()
     {
         var attempts = 0;

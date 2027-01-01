@@ -1,9 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows.Media;
+using System.Windows.Threading;
 using MOSMOS.Core.Agents;
+using MOSMOS.Core.Localization;
 using MOSMOS.Core.Text;
+using MOSMOS.Desktop.Services;
 using MOSMOS.Models;
 
 namespace MOSMOS.Desktop.ViewModels;
@@ -33,6 +37,9 @@ public sealed class ChatMessageViewModel : ObservableObject
     private string _toolSummaryText = string.Empty;
     private bool _hasToolFailures;
     private string _toolFailureText = string.Empty;
+    private bool _hasRunActivities;
+    private readonly Stopwatch _runStopwatch = new();
+    private DispatcherTimer? _runTimer;
 
     public ChatMessageViewModel(ChatRole role, string content, string footer, bool isStreaming = false)
     {
@@ -40,8 +47,13 @@ public sealed class ChatMessageViewModel : ObservableObject
         _content = content ?? string.Empty;
         _footer = footer ?? string.Empty;
         _isStreaming = isStreaming;
+        _isToolListExpanded = isStreaming;
         Activities.CollectionChanged += OnActivitiesChanged;
         Changes.CollectionChanged += OnChangesChanged;
+        if (isStreaming)
+        {
+            StartRunClock();
+        }
     }
 
     public ChatRole Role { get; }
@@ -60,6 +72,16 @@ public sealed class ChatMessageViewModel : ObservableObject
 
     /// <summary>Tool rows for this turn, grouped under the fold header directly below the todo list.</summary>
     public ObservableCollection<ToolActivityViewModel> ToolActivities { get; } = [];
+
+    /// <summary>Chronological activity log (thoughts and tool calls) rendered under the run header.</summary>
+    public ObservableCollection<ChatTraceItem> RunActivities { get; } = [];
+
+    /// <summary>True when the turn has at least one thought or tool call to show in the activity log.</summary>
+    public bool HasRunActivities
+    {
+        get => _hasRunActivities;
+        private set => SetProperty(ref _hasRunActivities, value);
+    }
 
     /// <summary>Whether the individual tool rows are unfolded under the turn's activity summary.</summary>
     public bool IsToolListExpanded
@@ -94,7 +116,84 @@ public sealed class ChatMessageViewModel : ObservableObject
     }
 
     /// <summary>Recomputes the localized activity summary, for example after a language change.</summary>
-    public void RefreshToolSummary() => RebuildToolSummary();
+    public void RefreshToolSummary()
+    {
+        foreach (var tool in ToolActivities)
+        {
+            tool.RefreshLanguage();
+        }
+
+        RebuildToolSummary();
+    }
+
+    /// <summary>Elapsed run time formatted like "1m 8s"; stays at the final duration after the turn ends.</summary>
+    public string RunDurationText => FormatDuration(_runStopwatch.Elapsed);
+
+    /// <summary>Header for the activity log: "Running · 1m 8s" while streaming, then the tool summary.</summary>
+    public string ActivityHeaderText
+    {
+        get
+        {
+            var language = LocalizationService.ActiveLanguage;
+            if (IsStreaming)
+            {
+                return $"{UiTextCatalog.Get(language, "Loc.Activity.Running")} · {RunDurationText}";
+            }
+
+            if (!string.IsNullOrEmpty(ToolSummaryText))
+            {
+                return ToolSummaryText;
+            }
+
+            return UiTextCatalog.Get(language, "Loc.Activity.Thought");
+        }
+    }
+
+    public static string FormatDuration(TimeSpan elapsed)
+    {
+        if (elapsed.TotalHours >= 1)
+        {
+            return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m {elapsed.Seconds}s";
+        }
+
+        if (elapsed.TotalMinutes >= 1)
+        {
+            return $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds}s";
+        }
+
+        return $"{(int)elapsed.TotalSeconds}s";
+    }
+
+    private void StartRunClock()
+    {
+        if (!_runStopwatch.IsRunning)
+        {
+            _runStopwatch.Start();
+        }
+
+        if (_runTimer is null)
+        {
+            _runTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromSeconds(1),
+            };
+            _runTimer.Tick += (_, _) =>
+            {
+                OnPropertyChanged(nameof(RunDurationText));
+                OnPropertyChanged(nameof(ActivityHeaderText));
+            };
+        }
+
+        _runTimer.Start();
+    }
+
+    private void StopRunClock()
+    {
+        _runStopwatch.Stop();
+        _runTimer?.Stop();
+        OnPropertyChanged(nameof(RunDurationText));
+        OnPropertyChanged(nameof(ActivityHeaderText));
+    }
 
     /// <summary>File changes recorded for an assistant turn, newest first, each reviewable and undoable.</summary>
     public ObservableCollection<ChangeReviewItemViewModel> Changes { get; } = [];
@@ -226,7 +325,17 @@ public sealed class ChatMessageViewModel : ObservableObject
         {
             if (SetProperty(ref _isStreaming, value))
             {
+                if (value)
+                {
+                    StartRunClock();
+                }
+                else
+                {
+                    StopRunClock();
+                }
+
                 OnPropertyChanged(nameof(ShowActivityStatus));
+                OnPropertyChanged(nameof(ActivityHeaderText));
             }
         }
     }
@@ -417,11 +526,17 @@ public sealed class ChatMessageViewModel : ObservableObject
         TodoActivities.Clear();
         Timeline.Clear();
         ToolActivities.Clear();
+        RunActivities.Clear();
         foreach (var item in Activities)
         {
             if (item is ToolActivityViewModel tool)
             {
                 ToolActivities.Add(tool);
+                RunActivities.Add(tool);
+            }
+            else if (item is ThinkingTraceViewModel thought)
+            {
+                RunActivities.Add(thought);
             }
             else if (item is TodoListTraceViewModel)
             {
@@ -432,6 +547,8 @@ public sealed class ChatMessageViewModel : ObservableObject
                 Timeline.Add(item);
             }
         }
+
+        HasRunActivities = RunActivities.Count > 0;
     }
 
     private void OnToolActivityPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -453,6 +570,7 @@ public sealed class ChatMessageViewModel : ObservableObject
         ToolSummaryText = ToolActivitySummary.Format(tools);
         ToolFailureText = ToolActivitySummary.FormatFailures(tools);
         HasToolFailures = ToolFailureText.Length > 0;
+        OnPropertyChanged(nameof(ActivityHeaderText));
     }
 
     private void OnChangesChanged(object? sender, NotifyCollectionChangedEventArgs e) => OnPropertyChanged(nameof(HasChanges));

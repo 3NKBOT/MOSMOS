@@ -20,6 +20,7 @@ public static partial class ProviderRateLimitParser
 
         return new ProviderException(exception.Message, exception.StatusCode, exception.InnerException, exception.IsTransient)
         {
+            IsTimeout = exception.IsTimeout,
             RetryAfter = retryAfter,
             IsDailyQuota = dailyQuota,
             IsZeroQuota = zeroQuota,

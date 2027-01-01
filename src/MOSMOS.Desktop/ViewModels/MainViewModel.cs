@@ -20,6 +20,7 @@ using MOSMOS.Core.Text;
 using MOSMOS.Infrastructure.Configuration;
 using MOSMOS.Models;
 using MOSMOS.Tools;
+using MOSMOS.Desktop.Services;
 using MOSMOS.Tools.Changes;
 using MOSMOS.Tools.Editing;
 using Microsoft.Extensions.Logging;
@@ -49,9 +50,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IWorkspaceCodeIndex _codeIndex;
     private readonly ICSharpCodeIntelligence? _codeIntelligence;
     private readonly IChatService? _chatService;
+    private readonly IModelCooldownTracker? _cooldownTracker;
     private readonly ProjectContextService _projectContext;
     private readonly WorkspacePanelViewModel _workspacePanel;
     private readonly CodePreviewViewModel _codePreview;
+    private readonly ThemeService _themeService;
     private readonly ILogger<MainViewModel> _logger;
     private readonly List<ChatMessage> _history = [];
     private readonly HashSet<string> _selectedSkillNames = new(StringComparer.OrdinalIgnoreCase);
@@ -167,6 +170,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public string CurrentThemeId => _themeService.CurrentThemeId;
+
     public bool HasCompactedContext => !string.IsNullOrEmpty(ContextCompactionNote);
 
     /// <summary>Compact context length shown inside the composer's usage ring, for example "85k".</summary>
@@ -279,10 +284,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ProjectContextService projectContext,
         WorkspacePanelViewModel workspacePanel,
         SettingsViewModel settings,
+        ThemeService themeService,
         MOSMOSPaths paths,
         ILogger<MainViewModel> logger,
         ICSharpCodeIntelligence? codeIntelligence = null,
-        IChatService? chatService = null)
+        IChatService? chatService = null,
+        IModelCooldownTracker? cooldownTracker = null)
     {
         _agent = agent ?? throw new ArgumentNullException(nameof(agent));
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
@@ -297,9 +304,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _codeIndex = codeIndex ?? throw new ArgumentNullException(nameof(codeIndex));
         _codeIntelligence = codeIntelligence;
         _chatService = chatService;
+        _cooldownTracker = cooldownTracker;
         _projectContext = projectContext ?? throw new ArgumentNullException(nameof(projectContext));
         _workspacePanel = workspacePanel ?? throw new ArgumentNullException(nameof(workspacePanel));
         _codePreview = new CodePreviewViewModel(_editing);
+        _themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
+        _themeService.ThemeChanged += (s, e) => OnPropertyChanged(nameof(CurrentThemeId));
         Settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
@@ -1687,6 +1697,29 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return true;
         }
 
+        if (_cooldownTracker?.GetCooldown(selected.ProviderId, selected.ModelId) is
+            { Reason: ModelCooldownReason.Unresponsive } unresponsive)
+        {
+            var reason = $"Selected model '{selected.DisplayName}' is temporarily unavailable (stopped responding; {unresponsive.Remaining.TotalSeconds:0}s cooldown remaining)";
+            var replacement = BuildFallbackModels(selected, currentSettings, hasImages: IncludedImages.Count > 0).FirstOrDefault();
+            if (replacement is null)
+            {
+                SetStatus($"{reason}. Choose another model before sending a message.", isError: true);
+                return false;
+            }
+
+            _logger.LogWarning(
+                "Selected model {ProviderId}/{ModelId} is temporarily unavailable ({Reason}); switching this request to {FallbackProviderId}/{FallbackModelId}.",
+                selected.ProviderId,
+                selected.ModelId,
+                reason,
+                replacement.ProviderId,
+                replacement.ModelId);
+            SetStatus($"{reason}; switching to {replacement.DisplayName}.", isError: false);
+            model = replacement;
+            return true;
+        }
+
         model = selected;
         if (currentSettings.AutoRouteModels && AvailableModels.Count > 0)
         {
@@ -1733,6 +1766,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             if (!ModelCapabilityRules.IsToolCapableChatModel(candidate.ModelId, candidate.SupportsTools))
+            {
+                return;
+            }
+
+            if (_cooldownTracker?.GetCooldown(candidate.ProviderId, candidate.ModelId) is
+                { Reason: ModelCooldownReason.Unresponsive })
             {
                 return;
             }
@@ -1821,14 +1860,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
+            var routableModels = AvailableModels
+                .Where(model => _cooldownTracker?.GetCooldown(model.ProviderId, model.ModelId) is not
+                {
+                    Reason: ModelCooldownReason.Unresponsive,
+                })
+                .ToArray();
             var decision = _modelRouter.Route(new ModelRoutingRequest
             {
                 TaskKind = ClassifyTaskKind(text, planMode),
-                AvailableModels = AvailableModels.ToArray(),
+                AvailableModels = routableModels,
                 DefaultProviderId = selected.ProviderId,
                 DefaultModelId = selected.ModelId,
             });
-            var routed = AvailableModels.FirstOrDefault(candidate =>
+            var routed = routableModels.FirstOrDefault(candidate =>
                 string.Equals(candidate.ProviderId, decision.ProviderId, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(candidate.ModelId, decision.ModelId, StringComparison.OrdinalIgnoreCase));
             if (routed is null)

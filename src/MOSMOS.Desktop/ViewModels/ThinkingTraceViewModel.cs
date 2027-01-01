@@ -9,6 +9,7 @@ namespace MOSMOS.Desktop.ViewModels;
 /// </summary>
 public sealed class ThinkingTraceViewModel : ChatTraceItem
 {
+    private const int PreviewLength = 180;
     private readonly StringBuilder _text = new();
     private readonly Stopwatch _stopwatch = Stopwatch.StartNew();
     private string _textValue = string.Empty;
@@ -37,11 +38,30 @@ public sealed class ThinkingTraceViewModel : ChatTraceItem
             if (SetProperty(ref _textValue, value))
             {
                 OnPropertyChanged(nameof(HasText));
+                OnPropertyChanged(nameof(PreviewText));
             }
         }
     }
 
     public bool HasText => !string.IsNullOrWhiteSpace(Text);
+
+    /// <summary>Single-line, length-capped preview shown beside the row label while collapsed.</summary>
+    public string PreviewText => CollapsePreview(Text);
+
+    public override bool IsTraceRunning => !IsComplete;
+
+    public override bool IsTraceSuccess => IsComplete;
+
+    private static string CollapsePreview(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var collapsed = string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return collapsed.Length <= PreviewLength ? collapsed : collapsed[..(PreviewLength - 1)] + "…";
+    }
 
     public string Label
     {
@@ -52,7 +72,14 @@ public sealed class ThinkingTraceViewModel : ChatTraceItem
     public bool IsComplete
     {
         get => _isComplete;
-        private set => SetProperty(ref _isComplete, value);
+        private set
+        {
+            if (SetProperty(ref _isComplete, value))
+            {
+                OnPropertyChanged(nameof(IsTraceRunning));
+                OnPropertyChanged(nameof(IsTraceSuccess));
+            }
+        }
     }
 
     public void Append(string delta)

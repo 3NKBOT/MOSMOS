@@ -181,6 +181,44 @@ public sealed class ModelCatalogServiceTests
     }
 
     [Fact]
+    public async Task GetModelsAsync_ExcludesTemporarilyUnresponsiveModels_AndRestoresAfterCooldown()
+    {
+        var defaults = AppSettingsDefaults.Create();
+        var settings = defaults with { Providers = [defaults.Providers[0]] };
+        var adapter = new FakeChatProvider
+        {
+            Kind = ProviderKind.Ollama,
+            ModelsHandler = (_, _) => Task.FromResult<IReadOnlyList<ModelDescriptor>>(
+            [
+                new ModelDescriptor("ignored", "ignored", "slow-model", "slow-model"),
+                new ModelDescriptor("ignored", "ignored", "limited-model", "limited-model"),
+                new ModelDescriptor("ignored", "ignored", "fast-model", "fast-model"),
+            ]),
+        };
+        var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+        var tracker = new ModelCooldownTracker(() => now);
+        tracker.ReportCooldown("ollama-local", "slow-model", TimeSpan.FromMinutes(10), ModelCooldownReason.Unresponsive);
+        tracker.ReportCooldown("ollama-local", "limited-model", TimeSpan.FromMinutes(10), ModelCooldownReason.RateLimit);
+        var cache = new ModelMetadataCache();
+        var service = new ModelCatalogService(
+            new FakeSettingsService(settings),
+            new ChatProviderRegistry([adapter]),
+            NullLogger<ModelCatalogService>.Instance,
+            cache,
+            tracker);
+
+        var result = await service.GetModelsAsync();
+
+        Assert.Equal(new[] { "fast-model", "limited-model" }, result.Models.Select(model => model.ModelId).ToArray());
+        Assert.NotNull(cache.Find("ollama-local", "slow-model"));
+
+        now = now.AddMinutes(11);
+        var restored = await service.GetModelsAsync();
+
+        Assert.Equal(new[] { "fast-model", "limited-model", "slow-model" }, restored.Models.Select(model => model.ModelId).ToArray());
+    }
+
+    [Fact]
     public async Task GetModelsAsync_Cancellation_IsRethrownInsteadOfBecomingAProviderError()
     {
         var settings = AppSettingsDefaults.Create();

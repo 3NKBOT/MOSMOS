@@ -12,17 +12,20 @@ public sealed class ModelCatalogService : IModelCatalogService
     private readonly IChatProviderRegistry _providerRegistry;
     private readonly ILogger<ModelCatalogService> _logger;
     private readonly IModelMetadataCache? _metadataCache;
+    private readonly IModelCooldownTracker? _cooldownTracker;
 
     public ModelCatalogService(
         ISettingsService settingsService,
         IChatProviderRegistry providerRegistry,
         ILogger<ModelCatalogService> logger,
-        IModelMetadataCache? metadataCache = null)
+        IModelMetadataCache? metadataCache = null,
+        IModelCooldownTracker? cooldownTracker = null)
     {
         _settingsService = settingsService;
         _providerRegistry = providerRegistry;
         _logger = logger;
         _metadataCache = metadataCache;
+        _cooldownTracker = cooldownTracker;
     }
 
     public async Task<ModelCatalogResult> GetModelsAsync(CancellationToken cancellationToken = default)
@@ -103,6 +106,31 @@ public sealed class ModelCatalogService : IModelCatalogService
             }
 
             _metadataCache?.Update(provider.Id, models);
+
+            // Temporarily hide models that timed out before emitting tokens so the picker does not keep
+            // offering them; they return automatically when the in-memory cooldown expires.
+            if (_cooldownTracker is not null)
+            {
+                var unresponsive = models
+                    .Where(model => _cooldownTracker.GetCooldown(provider.Id, model.ModelId) is
+                    {
+                        Reason: ModelCooldownReason.Unresponsive,
+                    })
+                    .ToList();
+                if (unresponsive.Count > 0)
+                {
+                    _logger.LogInformation(
+                        "Model discovery excluded {Count} temporarily unresponsive model(s) from provider {ProviderId}: {Models}.",
+                        unresponsive.Count,
+                        provider.Id,
+                        string.Join(", ", unresponsive.Select(model => model.ModelId)));
+                    var excluded = unresponsive
+                        .Select(model => model.ModelId)
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    models = models.Where(model => !excluded.Contains(model.ModelId)).ToList();
+                }
+            }
+
             return ProviderOutcome.Success(models);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

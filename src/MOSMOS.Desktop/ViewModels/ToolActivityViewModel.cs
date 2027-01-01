@@ -5,7 +5,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Media;
 using MOSMOS.Core.Agents;
+using MOSMOS.Core.Localization;
 using MOSMOS.Core.Text;
+using MOSMOS.Desktop.Services;
 using MOSMOS.Models;
 
 namespace MOSMOS.Desktop.ViewModels;
@@ -58,6 +60,8 @@ public sealed partial class ToolActivityViewModel : ChatTraceItem
     private string _previewLanguage = string.Empty;
     private bool _isReadFilePreview;
     private string _liveOutput = string.Empty;
+
+    private const int PreviewLength = 180;
 
     private static readonly HashSet<string> PreviewableTools = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -124,6 +128,8 @@ public sealed partial class ToolActivityViewModel : ChatTraceItem
             if (SetProperty(ref _actionLabel, value))
             {
                 OnPropertyChanged(nameof(HeaderText));
+                OnPropertyChanged(nameof(TraceLabel));
+                OnPropertyChanged(nameof(TracePreview));
             }
         }
     }
@@ -136,6 +142,7 @@ public sealed partial class ToolActivityViewModel : ChatTraceItem
             if (SetProperty(ref _primaryText, value))
             {
                 OnPropertyChanged(nameof(HeaderText));
+                OnPropertyChanged(nameof(TracePreview));
             }
         }
     }
@@ -149,8 +156,47 @@ public sealed partial class ToolActivityViewModel : ChatTraceItem
             {
                 OnPropertyChanged(nameof(CanOpenPreview));
                 OnPropertyChanged(nameof(HeaderText));
+                OnPropertyChanged(nameof(TracePreview));
             }
         }
+    }
+
+    /// <summary>Past-tense activity caption for the trace row; shell commands use localized wording.</summary>
+    public string TraceLabel => Kind == ToolKind.Shell ? ShellTraceLabel() : ActionLabel;
+
+    /// <summary>Collapsed single-line preview of the tool's target shown beside <see cref="TraceLabel"/>.</summary>
+    public string TracePreview => CollapsePreview(HeaderText);
+
+    public override bool IsTraceRunning => IsRunning;
+
+    public override bool IsTraceSuccess => IsSuccess;
+
+    public override bool IsTraceFailure => IsFailure;
+
+    public void RefreshLanguage() => OnPropertyChanged(nameof(TraceLabel));
+
+    private string ShellTraceLabel()
+    {
+        var key = Status switch
+        {
+            StatusSucceeded => "Loc.Activity.Shell.Ran",
+            StatusFailed => "Loc.Activity.Shell.Failed",
+            StatusRejected => "Loc.Activity.Shell.Rejected",
+            StatusRunning or StatusPreparing => "Loc.Activity.Shell.Running",
+            _ => "Loc.Activity.Shell.Pending",
+        };
+        return UiTextCatalog.Get(LocalizationService.ActiveLanguage, key);
+    }
+
+    private static string CollapsePreview(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var collapsed = string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return collapsed.Length <= PreviewLength ? collapsed : collapsed[..(PreviewLength - 1)] + "…";
     }
 
     /// <summary>Header shown on a file card; falls back to a placeholder while the path is still streaming.</summary>
@@ -270,6 +316,10 @@ public sealed partial class ToolActivityViewModel : ChatTraceItem
                 OnPropertyChanged(nameof(IsSuccess));
                 OnPropertyChanged(nameof(IsFailure));
                 OnPropertyChanged(nameof(IsPending));
+                OnPropertyChanged(nameof(IsTraceRunning));
+                OnPropertyChanged(nameof(IsTraceSuccess));
+                OnPropertyChanged(nameof(IsTraceFailure));
+                OnPropertyChanged(nameof(TraceLabel));
             }
         }
     }
@@ -591,6 +641,8 @@ public sealed partial class ToolActivityViewModel : ChatTraceItem
         IconBadgeBorderBrush = visual.BadgeBorder;
         OnPropertyChanged(nameof(HeaderText));
         OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(TraceLabel));
+        OnPropertyChanged(nameof(TracePreview));
     }
 
     private static string? TryExtractStreamingPath(string partialArguments)

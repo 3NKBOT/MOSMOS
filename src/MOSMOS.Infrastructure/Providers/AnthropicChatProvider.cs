@@ -258,7 +258,10 @@ public sealed class AnthropicChatProvider : IChatProvider
                     {
                         throw new ProviderException(
                             $"{Label} stopped sending stream events for {provider.TimeoutSeconds} seconds. Increase the provider timeout if the model needs more time.",
-                            isTransient: true);
+                            isTransient: true)
+                        {
+                            IsTimeout = true,
+                        };
                     }
                     catch (IOException ex)
                     {

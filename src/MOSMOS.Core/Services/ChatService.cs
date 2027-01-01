@@ -17,6 +17,7 @@ public sealed class ChatService : IChatService
     private static readonly TimeSpan MaximumRetryDelay = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan MaximumServerRetryDelay = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan MinimumPerMinute429Delay = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan UnresponsiveModelCooldown = TimeSpan.FromMinutes(10);
 
     private readonly ISettingsService _settingsService;
     private readonly IChatProviderRegistry _providerRegistry;
@@ -115,16 +116,13 @@ public sealed class ChatService : IChatService
 
         if (primaryFailure is null && providerConfiguration is not null)
         {
-            var cooldown = _cooldownTracker.GetRemaining(providerConfiguration.Id, request.ModelId);
-            if (cooldown is { TotalSeconds: > 1 })
+            var cooldown = _cooldownTracker.GetCooldown(providerConfiguration.Id, request.ModelId);
+            if (cooldown is { Remaining.TotalSeconds: > 1 })
             {
-                primaryFailure = new ProviderException(
-                    $"{providerConfiguration.DisplayName}/{request.ModelId} is rate-limited ({cooldown.Value.TotalSeconds:0}s cooldown remaining).",
-                    429,
-                    isTransient: true)
-                {
-                    RetryAfter = cooldown,
-                };
+                primaryFailure = CreateCooldownFailure(
+                    $"{providerConfiguration.DisplayName}/{request.ModelId}",
+                    "is rate-limited",
+                    cooldown);
             }
         }
 
@@ -221,18 +219,15 @@ public sealed class ChatService : IChatService
                 continue;
             }
 
-            var candidateCooldown = _cooldownTracker.GetRemaining(candidate.ProviderId, candidate.ModelId);
-            if (candidateCooldown is { TotalSeconds: > 1 })
+            var candidateCooldown = _cooldownTracker.GetCooldown(candidate.ProviderId, candidate.ModelId);
+            if (candidateCooldown is { Remaining.TotalSeconds: > 1 })
             {
                 failures.Add(new FallbackFailure(
                     candidate,
-                    new ProviderException(
-                        $"Model '{candidate.ModelId}' is rate-limited ({candidateCooldown.Value.TotalSeconds:0}s cooldown remaining).",
-                        429,
-                        isTransient: true)
-                    {
-                        RetryAfter = candidateCooldown,
-                    },
+                    CreateCooldownFailure(
+                        $"Model '{candidate.ModelId}'",
+                        "is rate-limited",
+                        candidateCooldown),
                     WasAttempted: false));
                 continue;
             }
@@ -344,6 +339,7 @@ public sealed class ChatService : IChatService
         Exception? inner = primaryFailure.InnerException;
         TimeSpan? earliestRetryAfter = primaryFailure.RetryAfter;
         var skippedCooldowns = 0;
+        var skippedUnresponsive = 0;
         foreach (var failure in failures)
         {
             if (failure.Failure.RetryAfter is { } candidateRetryAfter)
@@ -363,6 +359,10 @@ public sealed class ChatService : IChatService
             {
                 skippedCooldowns++;
             }
+            else if (failure.Failure.IsTimeout)
+            {
+                skippedUnresponsive++;
+            }
             else
             {
                 message += " " + failure.Failure.Message;
@@ -372,6 +372,11 @@ public sealed class ChatService : IChatService
         if (skippedCooldowns > 0)
         {
             message += $" ({skippedCooldowns} more model(s) skipped while rate-limit cooldown is active.)";
+        }
+
+        if (skippedUnresponsive > 0)
+        {
+            message += $" ({skippedUnresponsive} more model(s) skipped while unresponsive cooldown is active.)";
         }
 
         throw new ProviderException(message, status, inner ?? primaryFailure, transient)
@@ -529,13 +534,28 @@ public sealed class ChatService : IChatService
             var deltaCount = 0;
             var toolCallCount = 0;
             IAsyncEnumerator<ChatStreamEvent>? enumerator = null;
+
+            // Enforce a first-substantive-output deadline independent of the adapters' idle deadline:
+            // a model that keeps emitting reasoning/prompt progress without producing text or a tool call
+            // must still be treated as slow/unresponsive and excluded.
+            using var firstOutputTimeout = new CancellationTokenSource();
+            if (configuration.TimeoutSeconds > 0)
+            {
+                firstOutputTimeout.CancelAfter(TimeSpan.FromSeconds(configuration.TimeoutSeconds));
+            }
+
+            using var attemptCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken,
+                firstOutputTimeout.Token);
+            var attemptToken = attemptCancellation.Token;
+
             try
             {
                 try
                 {
                     enumerator = adapter
-                        .StreamChatAsync(configuration, request, cancellationToken)
-                        .GetAsyncEnumerator(cancellationToken);
+                        .StreamChatAsync(configuration, request, attemptToken)
+                        .GetAsyncEnumerator(attemptToken);
                 }
                 catch (ProviderException providerFailure)
                 {
@@ -548,6 +568,10 @@ public sealed class ChatService : IChatService
                     {
                         throw;
                     }
+                }
+                catch (OperationCanceledException) when (IsFirstOutputTimeout(cancellationToken, firstOutputTimeout))
+                {
+                    throw FirstOutputTimeout(configuration);
                 }
 
                 if (!retry)
@@ -569,6 +593,10 @@ public sealed class ChatService : IChatService
                         catch (ProviderException ex)
                         {
                             failure = ex;
+                        }
+                        catch (OperationCanceledException) when (IsFirstOutputTimeout(cancellationToken, firstOutputTimeout))
+                        {
+                            failure = FirstOutputTimeout(configuration);
                         }
 
                         if (failure is not null)
@@ -596,6 +624,10 @@ public sealed class ChatService : IChatService
                         if (IsSubstantive(current))
                         {
                             anyEvent = true;
+                            if (!firstOutputTimeout.IsCancellationRequested)
+                            {
+                                firstOutputTimeout.CancelAfter(Timeout.InfiniteTimeSpan);
+                            }
                         }
                         if (current.Kind == ChatStreamEventKind.Completed)
                         {
@@ -660,7 +692,42 @@ public sealed class ChatService : IChatService
     private static bool ShouldRetry(ProviderException exception) =>
         !exception.IsZeroQuota
         && !exception.IsDailyQuota
+        && !exception.IsTimeout
         && (exception.IsTransient || ProviderException.IsRetryableStatus(exception.StatusCode));
+
+    private static ProviderException CreateCooldownFailure(
+        string subject,
+        string rateLimitDescription,
+        ModelCooldown cooldown)
+    {
+        if (cooldown.Reason == ModelCooldownReason.Unresponsive)
+        {
+            return new ProviderException(
+                $"{subject} is not responding (timed out before emitting output; temporarily skipped for {cooldown.Remaining.TotalSeconds:0}s).",
+                isTransient: true)
+            {
+                IsTimeout = true,
+            };
+        }
+
+        return new ProviderException(
+            $"{subject} {rateLimitDescription} ({cooldown.Remaining.TotalSeconds:0}s cooldown remaining).",
+            429,
+            isTransient: true)
+        {
+            RetryAfter = cooldown.Remaining,
+        };
+    }
+
+    private static bool IsFirstOutputTimeout(CancellationToken cancellationToken, CancellationTokenSource timeout) =>
+        !cancellationToken.IsCancellationRequested && timeout.IsCancellationRequested;
+
+    private static ProviderException FirstOutputTimeout(ProviderConfiguration configuration) =>
+        new($"{configuration.DisplayName} did not emit output within {configuration.TimeoutSeconds} seconds.",
+            isTransient: true)
+        {
+            IsTimeout = true,
+        };
 
     private void RecordFailureCooldown(string? providerId, string? modelId, ProviderException failure)
     {
@@ -670,7 +737,15 @@ public sealed class ChatService : IChatService
         }
 
         TimeSpan? cooldown = null;
-        if (failure.IsZeroQuota)
+        var reason = ModelCooldownReason.RateLimit;
+        if (failure.IsTimeout)
+        {
+            // Timed out before any substantive output: temporarily exclude this model so the next request
+            // does not wait on the same slow/unresponsive endpoint again.
+            cooldown = UnresponsiveModelCooldown;
+            reason = ModelCooldownReason.Unresponsive;
+        }
+        else if (failure.IsZeroQuota)
         {
             cooldown = CapDuration(failure.RetryAfter ?? TimeSpan.FromHours(24), TimeSpan.FromHours(24));
         }
@@ -689,7 +764,7 @@ public sealed class ChatService : IChatService
 
         if (cooldown is { } duration)
         {
-            _cooldownTracker.ReportCooldown(providerId, modelId, duration);
+            _cooldownTracker.ReportCooldown(providerId, modelId, duration, reason);
         }
     }
 

@@ -23,7 +23,7 @@ public sealed record AppSettings
 
     public double Temperature { get; init; } = 0.2;
 
-    /// <summary>UI colour theme id: <c>forge</c> (default), <c>midnight</c>, <c>verdant</c>, <c>amethyst</c>, <c>daylight</c> or <c>mono</c>.</summary>
+    /// <summary>UI colour theme id: <c>forge</c> (default), <c>midnight</c>, <c>verdant</c>, <c>amethyst</c>, <c>daylight</c>, <c>mono</c>, <c>hacker</c>, <c>tokyo</c>, <c>catppuccin</c>, <c>dracula</c>, <c>gruvbox</c>, <c>nord</c>, <c>rosepine</c>, <c>solarized</c>, <c>amber</c>, <c>cyan</c>, <c>paper</c>, <c>solarized-light</c>, <c>gruvbox-light</c> or <c>nord-light</c>.</summary>
     public string Theme { get; init; } = AppSettingsDefaults.DefaultTheme;
 
     /// <summary>UI font preset: <c>workbench</c> (default), <c>classic</c>, <c>mono</c> or <c>serif</c>.</summary>

@@ -52,7 +52,7 @@ public static class AppSettingsDefaults
     public const string DefaultWebSearchProvider = DuckDuckGoSearchProvider;
     public const string DefaultSearchEndpoint = "http://localhost:8080";
     public const string DefaultTheme = "forge";
-    public static readonly IReadOnlyList<string> ThemeIds = ["forge", "midnight", "verdant", "amethyst", "daylight", "mono", "dark"];
+    public static readonly IReadOnlyList<string> ThemeIds = ["forge", "midnight", "verdant", "amethyst", "daylight", "mono", "hacker", "tokyo", "catppuccin", "dracula", "gruvbox", "nord", "rosepine", "solarized", "amber", "cyan", "paper", "solarized-light", "gruvbox-light", "nord-light"];
     public const string DefaultInterfaceFont = "workbench";
     public static readonly IReadOnlyList<string> InterfaceFontIds = ["workbench", "classic", "mono", "serif"];
     public const string DefaultConversationWidth = "balanced";
@@ -88,8 +88,18 @@ public static class AppSettingsDefaults
     public static string NormalizeReasoningEffort(string? effort) =>
         string.IsNullOrWhiteSpace(effort) ? string.Empty : effort.Trim().ToLowerInvariant();
 
-    public static string NormalizeTheme(string? theme) =>
-        string.IsNullOrWhiteSpace(theme) ? DefaultTheme : theme.Trim().ToLowerInvariant();
+    public static string NormalizeTheme(string? theme)
+    {
+        if (string.IsNullOrWhiteSpace(theme))
+        {
+            return DefaultTheme;
+        }
+
+        var normalized = theme.Trim().ToLowerInvariant();
+        // "dark" was listed as a valid theme id in saved-settings validation before any matching theme existed;
+        // map it to the closest real dark theme so old settings files keep loading instead of being reset.
+        return normalized == "dark" ? "midnight" : normalized;
+    }
 
     public static bool IsKnownTheme(string? theme) =>
         ThemeIds.Contains(NormalizeTheme(theme), StringComparer.Ordinal);
