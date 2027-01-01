@@ -25,7 +25,9 @@ public sealed class ProjectAwareAgent(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex) { logger.LogWarning(ex, "MCP tools could not be refreshed."); }
 
-        if (Directory.Exists(context.WorkspaceRoot))
+        // General chats are not attached to a project: never scan the scratch folder for instructions, notes,
+        // repository maps, or code references, because that makes the model assume a project exists.
+        if (!context.GeneralChat && Directory.Exists(context.WorkspaceRoot))
         {
             try
             {
@@ -64,25 +66,28 @@ public sealed class ProjectAwareAgent(
             {
                 progress?.Report(new AgentEvent { Kind = AgentEventKind.ProjectPlanUpdated, Text = ProjectContextService.Format(plan) });
             }
-            var reference = await project.BuildReferenceResultAsync(
-                    context.WorkspaceRoot,
-                    plan.Goal,
-                    cancellationToken,
-                    ProjectContextOptions.FromSettings(settings.Current))
-                .ConfigureAwait(false);
-            logger.LogDebug(
-                "Injected project reference: {Characters}/{Budget} chars, {Notes} note(s), map={HasMap}, {CodeReferences} code reference(s).",
-                reference.CharactersUsed,
-                reference.CharacterBudget,
-                reference.NotesIncluded,
-                reference.RepositoryMapIncluded,
-                reference.CodeReferencesIncluded);
-            task = task with
+            if (!context.GeneralChat)
             {
-                ProjectContext = plan.Steps.Count > 0
-                    ? $"Current task plan:\n{ProjectContextService.Format(plan)}\n\n{reference.Text}"
-                    : reference.Text,
-            };
+                var reference = await project.BuildReferenceResultAsync(
+                        context.WorkspaceRoot,
+                        plan.Goal,
+                        cancellationToken,
+                        ProjectContextOptions.FromSettings(settings.Current))
+                    .ConfigureAwait(false);
+                logger.LogDebug(
+                    "Injected project reference: {Characters}/{Budget} chars, {Notes} note(s), map={HasMap}, {CodeReferences} code reference(s).",
+                    reference.CharactersUsed,
+                    reference.CharacterBudget,
+                    reference.NotesIncluded,
+                    reference.RepositoryMapIncluded,
+                    reference.CodeReferencesIncluded);
+                task = task with
+                {
+                    ProjectContext = plan.Steps.Count > 0
+                        ? $"Current task plan:\n{ProjectContextService.Format(plan)}\n\n{reference.Text}"
+                        : reference.Text,
+                };
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)

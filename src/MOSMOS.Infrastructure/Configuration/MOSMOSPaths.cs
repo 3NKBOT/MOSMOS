@@ -28,8 +28,32 @@ public sealed class MOSMOSPaths : IApplicationDataPaths
 
     public string LogsDirectory { get; }
 
-    /// <summary>Internal scratch workspace used by general chats that have no project folder connected.</summary>
+    /// <summary>Internal scratch root for general chats that have no project folder connected.</summary>
     public string GeneralWorkspaceDirectory { get; }
+
+    /// <summary>
+    /// Returns the isolated, initially empty scratch folder for one general-chat conversation so chats never share
+    /// files or project scans with each other.
+    /// </summary>
+    public string GetGeneralChatWorkspace(string conversationId)
+    {
+        if (string.IsNullOrWhiteSpace(conversationId))
+        {
+            throw new ArgumentException("A conversation id is required.", nameof(conversationId));
+        }
+
+        var safeId = string.Concat(conversationId.Trim().Where(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_'));
+        if (safeId.Length == 0)
+        {
+            safeId = "conversation";
+        }
+        else if (safeId.Length > 64)
+        {
+            safeId = safeId[..64];
+        }
+
+        return Path.Combine(GeneralWorkspaceDirectory, "chats", safeId);
+    }
 
     public static MOSMOSPaths CreateDefault()
     {

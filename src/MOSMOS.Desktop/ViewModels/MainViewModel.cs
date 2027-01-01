@@ -681,7 +681,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string? WorkspacePath => _workspacePath;
 
     /// <summary>Root of the change journal for the active conversation: the workspace, or general chat's scratch root.</summary>
-    public string WorkspaceChangeRoot => _workspacePath ?? _paths.GeneralWorkspaceDirectory;
+    public string WorkspaceChangeRoot => _workspacePath ?? _paths.GetGeneralChatWorkspace(_activeConversationId);
 
     public bool HasWorkspace => _workspacePath is not null;
 

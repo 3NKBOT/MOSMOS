@@ -173,6 +173,23 @@ public sealed class GeneralChatTests
     }
 
     [Fact]
+    public void MOSMOSPaths_GeneralChatWorkspace_IsIsolatedPerConversation()
+    {
+        using var temp = new TempDirectory();
+        var paths = new MOSMOSPaths(temp.Path);
+
+        var first = paths.GetGeneralChatWorkspace("conversation-a");
+        var second = paths.GetGeneralChatWorkspace("conversation-b");
+        var sanitized = paths.GetGeneralChatWorkspace("..\\conversation/a");
+
+        Assert.NotEqual(first, second);
+        Assert.StartsWith(Path.Combine(paths.GeneralWorkspaceDirectory, "chats"), first, StringComparison.Ordinal);
+        Assert.StartsWith(Path.Combine(paths.GeneralWorkspaceDirectory, "chats"), second, StringComparison.Ordinal);
+        Assert.Equal(Path.Combine(paths.GeneralWorkspaceDirectory, "chats", "conversationa"), sanitized);
+        Assert.False(Directory.Exists(first));
+    }
+
+    [Fact]
     public async Task RunAsync_GeneralChat_OffersFileToolsAndReadsFiles()
     {
         using var host = new EditingTestHost();

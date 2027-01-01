@@ -217,7 +217,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool planMode)
     {
         var generalChat = !HasWorkspace;
-        var workspace = _workspacePath ?? _paths.GeneralWorkspaceDirectory;
+        var workspace = _workspacePath ?? _paths.GetGeneralChatWorkspace(_activeConversationId);
         if (generalChat)
         {
             Directory.CreateDirectory(workspace);
@@ -818,13 +818,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task ReloadProjectPlanAsync()
     {
-        var root = _workspacePath ?? _paths.GeneralWorkspaceDirectory;
         if (string.IsNullOrWhiteSpace(_activeConversationId))
         {
             ClearProjectPlan();
             return;
         }
 
+        var root = _workspacePath ?? _paths.GetGeneralChatWorkspace(_activeConversationId);
         try
         {
             var plan = await _projectContext.GetPlanOrNullAsync(root, _activeConversationId, CancellationToken.None);
