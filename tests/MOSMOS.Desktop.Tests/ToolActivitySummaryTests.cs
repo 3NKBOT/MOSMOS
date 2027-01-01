@@ -207,5 +207,11 @@ public sealed class ToolActivitySummaryTests
         var remaining = Assert.Single(message.ToolActivities);
         Assert.Same(command, remaining);
         Assert.Single(message.Timeline);
+
+        var todo = new TodoListTraceViewModel();
+        message.Activities.Add(todo);
+        Assert.Single(message.TodoActivities);
+        Assert.Same(todo, message.TodoActivities[0]);
+        Assert.Single(message.Timeline);
     }
 }

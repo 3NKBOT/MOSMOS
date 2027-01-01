@@ -52,10 +52,13 @@ public sealed class ChatMessageViewModel : ObservableObject
     /// <summary>Chronological thinking blocks and tool calls for an assistant turn.</summary>
     public ObservableCollection<ChatTraceItem> Activities { get; } = [];
 
-    /// <summary>Non-tool trace items (prose, thoughts, steering, todo lists), rendered in timeline order.</summary>
+    /// <summary>Todo-list cards for this turn, shown above the foldable tool section.</summary>
+    public ObservableCollection<ChatTraceItem> TodoActivities { get; } = [];
+
+    /// <summary>Remaining non-tool trace items (prose, thoughts, steering), rendered in timeline order.</summary>
     public ObservableCollection<ChatTraceItem> Timeline { get; } = [];
 
-    /// <summary>Tool rows for this turn, grouped under the fold header so the expandable list sits directly below it.</summary>
+    /// <summary>Tool rows for this turn, grouped under the fold header directly below the todo list.</summary>
     public ObservableCollection<ToolActivityViewModel> ToolActivities { get; } = [];
 
     /// <summary>Whether the individual tool rows are unfolded under the turn's activity summary.</summary>
@@ -411,6 +414,7 @@ public sealed class ChatMessageViewModel : ObservableObject
 
     private void RebuildTimelineCollections()
     {
+        TodoActivities.Clear();
         Timeline.Clear();
         ToolActivities.Clear();
         foreach (var item in Activities)
@@ -418,6 +422,10 @@ public sealed class ChatMessageViewModel : ObservableObject
             if (item is ToolActivityViewModel tool)
             {
                 ToolActivities.Add(tool);
+            }
+            else if (item is TodoListTraceViewModel)
+            {
+                TodoActivities.Add(item);
             }
             else
             {

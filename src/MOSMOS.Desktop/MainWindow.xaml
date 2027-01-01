@@ -1839,6 +1839,12 @@
                                                     </local:ChatTextBlock.Style>
                                                 </local:ChatTextBlock>
 
+                                                <!-- Todo list first, then the foldable tool section beneath it. -->
+                                                <ItemsControl x:Name="TodoList"
+                                                              ItemsSource="{Binding TodoActivities}"
+                                                              ItemTemplateSelector="{StaticResource ChatTraceSelector}"
+                                                              AutomationProperties.Name="Task list"/>
+
                                                 <!-- Fold header: one compact line summarizing edits and commands for this reply. -->
                                                 <Border x:Name="ToolSummaryRow"
                                                         Visibility="{Binding HasToolActivities, Converter={StaticResource BoolToVisibility}}"
