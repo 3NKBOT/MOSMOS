@@ -1230,6 +1230,16 @@
                                 <!-- Per-tool rows: outlined edit cards, compact inline rows for other tools -->
                                 <DataTemplate x:Key="ToolTraceTemplate" DataType="{x:Type vm:ToolActivityViewModel}">
                                     <Grid Margin="0,2,0,2">
+                                        <Grid.Style>
+                                            <Style TargetType="{x:Type Grid}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DataContext.IsToolListExpanded, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}" Value="False">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Grid.Style>
                                         <!-- File edit / delete card -->
                                         <Border x:Name="FileCard"
                                                 Background="{DynamicResource ChatCardBrush}"
@@ -1838,6 +1848,55 @@
                                                         </Style>
                                                     </local:ChatTextBlock.Style>
                                                 </local:ChatTextBlock>
+
+                                                <!-- Fold header: one compact line summarizing edits and commands for this reply. -->
+                                                <Border x:Name="ToolSummaryRow"
+                                                        Visibility="{Binding HasToolActivities, Converter={StaticResource BoolToVisibility}}"
+                                                        Margin="0,2,0,1">
+                                                    <ToggleButton IsChecked="{Binding IsToolListExpanded, Mode=TwoWay}"
+                                                                  Style="{StaticResource TraceToggleStyle}"
+                                                                  HorizontalAlignment="Left"
+                                                                  Padding="4,4"
+                                                                  ToolTip="{DynamicResource Loc.Tip.ToggleActivityDetails}"
+                                                                  AutomationProperties.Name="Show or hide tool activity">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Path Data="M0,0 L4,4 L8,0" Width="8" Height="5"
+                                                                  Stroke="{DynamicResource ChatAccentBrush}"
+                                                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                                  StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                                <Path.Style>
+                                                                    <Style TargetType="{x:Type Path}">
+                                                                        <Setter Property="RenderTransform">
+                                                                            <Setter.Value>
+                                                                                <RotateTransform Angle="-90" CenterX="4" CenterY="2" />
+                                                                            </Setter.Value>
+                                                                        </Setter>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsToolListExpanded}" Value="True">
+                                                                                <Setter Property="RenderTransform">
+                                                                                    <Setter.Value>
+                                                                                        <RotateTransform Angle="0" CenterX="4" CenterY="2" />
+                                                                                    </Setter.Value>
+                                                                                </Setter>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Path.Style>
+                                                            </Path>
+                                                            <TextBlock Text="{Binding ToolSummaryText}"
+                                                                       FontFamily="{StaticResource MonoFont}" FontSize="13.5"
+                                                                       Foreground="{DynamicResource ChatThoughtBrush}"
+                                                                       VerticalAlignment="Center"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding ToolFailureText}"
+                                                                       Visibility="{Binding HasToolFailures, Converter={StaticResource BoolToVisibility}}"
+                                                                       FontFamily="{StaticResource MonoFont}" FontSize="12"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource ChatDangerBrush}"
+                                                                       VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                        </StackPanel>
+                                                    </ToggleButton>
+                                                </Border>
 
                                                 <ItemsControl x:Name="TraceList"
                                                               ItemsSource="{Binding Activities}"

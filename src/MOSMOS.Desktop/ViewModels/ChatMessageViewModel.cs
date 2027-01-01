@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows.Media;
 using MOSMOS.Core.Agents;
 using MOSMOS.Core.Text;
@@ -26,6 +27,12 @@ public sealed class ChatMessageViewModel : ObservableObject
     private string _loaderDetail = string.Empty;
     private IReadOnlyList<string> _includedFiles = [];
     private IReadOnlyList<ImageAttachment> _images = [];
+    private readonly HashSet<ToolActivityViewModel> _observedTools = [];
+    private bool _isToolListExpanded;
+    private bool _hasToolActivities;
+    private string _toolSummaryText = string.Empty;
+    private bool _hasToolFailures;
+    private string _toolFailureText = string.Empty;
 
     public ChatMessageViewModel(ChatRole role, string content, string footer, bool isStreaming = false)
     {
@@ -44,6 +51,41 @@ public sealed class ChatMessageViewModel : ObservableObject
 
     /// <summary>Chronological thinking blocks and tool calls for an assistant turn.</summary>
     public ObservableCollection<ChatTraceItem> Activities { get; } = [];
+
+    /// <summary>Whether the individual tool rows are unfolded under the turn's activity summary.</summary>
+    public bool IsToolListExpanded
+    {
+        get => _isToolListExpanded;
+        set => SetProperty(ref _isToolListExpanded, value);
+    }
+
+    public bool HasToolActivities
+    {
+        get => _hasToolActivities;
+        private set => SetProperty(ref _hasToolActivities, value);
+    }
+
+    /// <summary>One-line summary of the turn's file edits and commands, shown as the fold header.</summary>
+    public string ToolSummaryText
+    {
+        get => _toolSummaryText;
+        private set => SetProperty(ref _toolSummaryText, value);
+    }
+
+    public bool HasToolFailures
+    {
+        get => _hasToolFailures;
+        private set => SetProperty(ref _hasToolFailures, value);
+    }
+
+    public string ToolFailureText
+    {
+        get => _toolFailureText;
+        private set => SetProperty(ref _toolFailureText, value);
+    }
+
+    /// <summary>Recomputes the localized activity summary, for example after a language change.</summary>
+    public void RefreshToolSummary() => RebuildToolSummary();
 
     /// <summary>File changes recorded for an assistant turn, newest first, each reviewable and undoable.</summary>
     public ObservableCollection<ChangeReviewItemViewModel> Changes { get; } = [];
@@ -313,8 +355,72 @@ public sealed class ChatMessageViewModel : ObservableObject
 
     private void OnActivitiesChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            foreach (var tool in _observedTools)
+            {
+                tool.PropertyChanged -= OnToolActivityPropertyChanged;
+            }
+
+            _observedTools.Clear();
+        }
+        else
+        {
+            if (e.OldItems is not null)
+            {
+                foreach (var item in e.OldItems)
+                {
+                    if (item is ToolActivityViewModel tool && _observedTools.Remove(tool))
+                    {
+                        tool.PropertyChanged -= OnToolActivityPropertyChanged;
+                    }
+                }
+            }
+
+            if (e.NewItems is not null)
+            {
+                foreach (var item in e.NewItems)
+                {
+                    if (item is ToolActivityViewModel tool && _observedTools.Add(tool))
+                    {
+                        tool.PropertyChanged += OnToolActivityPropertyChanged;
+                    }
+                }
+            }
+        }
+
+        foreach (var tool in Activities.OfType<ToolActivityViewModel>())
+        {
+            if (_observedTools.Add(tool))
+            {
+                tool.PropertyChanged += OnToolActivityPropertyChanged;
+            }
+        }
+
+        RebuildToolSummary();
         OnPropertyChanged(nameof(HasTimelineText));
         OnPropertyChanged(nameof(ShowActivityStatus));
+    }
+
+    private void OnToolActivityPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ToolActivityViewModel.Kind)
+            or nameof(ToolActivityViewModel.FilePath)
+            or nameof(ToolActivityViewModel.Status)
+            or nameof(ToolActivityViewModel.ToolName)
+            or nameof(ToolActivityViewModel.IsSpeculative))
+        {
+            RebuildToolSummary();
+        }
+    }
+
+    private void RebuildToolSummary()
+    {
+        var tools = Activities.OfType<ToolActivityViewModel>().ToArray();
+        HasToolActivities = tools.Length > 0;
+        ToolSummaryText = ToolActivitySummary.Format(tools);
+        ToolFailureText = ToolActivitySummary.FormatFailures(tools);
+        HasToolFailures = ToolFailureText.Length > 0;
     }
 
     private void OnChangesChanged(object? sender, NotifyCollectionChangedEventArgs e) => OnPropertyChanged(nameof(HasChanges));

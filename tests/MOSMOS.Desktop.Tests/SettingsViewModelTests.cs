@@ -6,6 +6,7 @@ using MOSMOS.Models;
 
 namespace MOSMOS.Desktop.Tests;
 
+[Collection("WpfVisualState")]
 public sealed class SettingsViewModelTests
 {
     [Theory]

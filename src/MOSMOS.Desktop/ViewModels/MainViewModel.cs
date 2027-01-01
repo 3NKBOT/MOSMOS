@@ -806,6 +806,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         foreach (var group in ArchivedProjects) group.RefreshLanguage();
         foreach (var message in Messages)
         {
+            message.RefreshToolSummary();
             foreach (var todo in message.Activities.OfType<TodoListTraceViewModel>())
             {
                 todo.RefreshLanguage();
