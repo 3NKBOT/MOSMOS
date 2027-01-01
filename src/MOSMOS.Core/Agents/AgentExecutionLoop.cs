@@ -183,6 +183,10 @@ public sealed class AgentExecutionLoop
         var consecutiveContinuations = 0;
         var changesReportRequested = false;
         string? lastAssistantText = null;
+        // Keep at most one synthetic continuation prompt in history. Re-adding an identical follow-up every empty
+        // turn causes the model to see a wall of repeated instructions and echo them back instead of working.
+        ChatMessage? pendingContinuationPrompt = null;
+        string? lastContinuationPrompt = null;
         var automaticVerification = new AutomaticVerificationState();
         var planGateRetries = 0;
         const int maxPlanGateRetries = 3;
@@ -263,6 +267,8 @@ public sealed class AgentExecutionLoop
 
                 while (context.TryDequeueSteering(out var steering))
                 {
+                    // Real user steering supersedes any pending synthetic continuation follow-up.
+                    RemovePendingContinuationPrompt(context, ref pendingContinuationPrompt, ref lastContinuationPrompt);
                     var steeringMessage = new ChatMessage(ChatRole.User, steering);
                     context.Messages.Add(steeringMessage);
                     currentRequest = steeringMessage;
@@ -318,9 +324,26 @@ public sealed class AgentExecutionLoop
                 var promptTokens = turnOutcome.PromptTokens;
                 var completionTokens = turnOutcome.CompletionTokens;
                 var generationDuration = turnOutcome.GenerationDuration;
-                lastAssistantText = assistantText;
-                if (!string.IsNullOrWhiteSpace(assistantText) || toolCalls.Count > 0)
+                var echoedContinuation = toolCalls.Count == 0
+                    && IsContinuationPromptEcho(assistantText, lastContinuationPrompt);
+                if (echoedContinuation)
                 {
+                    _logger.LogWarning(
+                        "Agent {TaskId} iteration {Iteration}: model echoed the continuation prompt instead of continuing the task; treating the turn as empty.",
+                        task.TaskId,
+                        iteration);
+                    assistantText = string.Empty;
+                }
+
+                var hasAssistantText = !string.IsNullOrWhiteSpace(assistantText);
+                if (hasAssistantText)
+                {
+                    lastAssistantText = assistantText;
+                }
+
+                if (hasAssistantText || toolCalls.Count > 0)
+                {
+                    RemovePendingContinuationPrompt(context, ref pendingContinuationPrompt, ref lastContinuationPrompt);
                     context.Messages.Add(new ChatMessage(ChatRole.Assistant, assistantText)
                     {
                         ToolCalls = toolCalls.Count > 0 ? toolCalls.ToArray() : null,
@@ -388,7 +411,7 @@ public sealed class AgentExecutionLoop
                         "Your previous response was interrupted by a temporary model/provider error. Continue from where you left off and finish the task.");
                 }
 
-                if (string.IsNullOrWhiteSpace(assistantText))
+                if (!hasAssistantText)
                 {
                     consecutiveEmptyResponses++;
                     if (consecutiveEmptyResponses > maxEmptyResponseRetries)
@@ -442,7 +465,9 @@ public sealed class AgentExecutionLoop
                     {
                         // An empty turn can never be a completed task, regardless of what a custom planner returned.
                         decision = AgentPlanningDecision.Continue(
-                            "The model returned an empty response.",
+                            echoedContinuation
+                                ? "The model echoed the continuation prompt instead of continuing the task."
+                                : "The model returned an empty response.",
                             EmptyResponseFollowUp);
                     }
                 }
@@ -549,7 +574,10 @@ public sealed class AgentExecutionLoop
                     task.TaskId,
                     iteration,
                     decision.Reason);
-                context.Messages.Add(new ChatMessage(ChatRole.User, followUp));
+                RemovePendingContinuationPrompt(context, ref pendingContinuationPrompt, ref lastContinuationPrompt);
+                pendingContinuationPrompt = new ChatMessage(ChatRole.User, followUp);
+                lastContinuationPrompt = followUp;
+                context.Messages.Add(pendingContinuationPrompt);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -2002,6 +2030,73 @@ public sealed class AgentExecutionLoop
 
     private static bool IsTaskPlanTool(string? name) =>
         string.Equals(name?.Trim(), "update_task_plan", StringComparison.OrdinalIgnoreCase);
+
+    private static void RemovePendingContinuationPrompt(
+        AgentExecutionContext context,
+        ref ChatMessage? pendingContinuationPrompt,
+        ref string? lastContinuationPrompt)
+    {
+        if (pendingContinuationPrompt is not null)
+        {
+            context.Messages.Remove(pendingContinuationPrompt);
+            pendingContinuationPrompt = null;
+        }
+
+        lastContinuationPrompt = null;
+    }
+
+    /// <summary>
+    /// True when the model only parrots the synthetic continuation prompt (one or more times, ignoring whitespace).
+    /// Such an answer is not progress and must not be stored as assistant history or accepted as a final response.
+    /// </summary>
+    private static bool IsContinuationPromptEcho(string? assistantText, string? continuationPrompt)
+    {
+        if (string.IsNullOrWhiteSpace(assistantText) || string.IsNullOrWhiteSpace(continuationPrompt))
+        {
+            return false;
+        }
+
+        var text = CompactWhitespace(assistantText);
+        var prompt = CompactWhitespace(continuationPrompt);
+        if (prompt.Length < 24 || text.Length < prompt.Length)
+        {
+            return false;
+        }
+
+        if (text.Length == prompt.Length)
+        {
+            return string.Equals(text, prompt, StringComparison.Ordinal);
+        }
+
+        if (text.Length < prompt.Length * 2)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < text.Length; index++)
+        {
+            if (text[index] != prompt[index % prompt.Length])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static string CompactWhitespace(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (!char.IsWhiteSpace(ch))
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private static string BuildPlanGateFollowUp(IReadOnlyList<TaskPlanStep> steps)
     {

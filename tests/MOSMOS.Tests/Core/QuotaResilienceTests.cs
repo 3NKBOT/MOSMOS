@@ -513,6 +513,88 @@ public sealed class QuotaResilienceTests
             message => message.Role == ChatRole.Assistant && string.IsNullOrWhiteSpace(message.Content));
     }
 
+    [Fact]
+    public async Task AgentLoop_RepeatedEmptyResponses_KeepOnlyOneContinuationPromptInHistory()
+    {
+        using var workspace = new TempDirectory();
+        var chat = new ScriptedChatService();
+        chat.Enqueue(AgentScripts.Reply(string.Empty));
+        chat.Enqueue(AgentScripts.Reply(string.Empty));
+        chat.Enqueue(AgentScripts.Reply("Recovered after retries."));
+        var loop = new AgentExecutionLoop(
+            chat,
+            ToolFrameworkTests.CreateRegistry(),
+            new DefaultAgentPlanner(),
+            NullLogger<AgentExecutionLoop>.Instance);
+        var agent = new AgentOrchestrator(loop, NullLogger<AgentOrchestrator>.Instance);
+
+        var result = await agent.RunAsync(
+            new AgentTask { TaskId = "task-1", UserRequest = "hi", ProviderId = "google-gemini", ModelId = "empty-model" },
+            new AgentExecutionContext
+            {
+                TaskId = "task-1",
+                WorkspaceRoot = workspace.Path,
+                MaxIterations = 0,
+                GeneralChat = true,
+                CompactionModelSummaries = false,
+            },
+            new InlineProgress([]));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Recovered after retries.", result.FinalResponse);
+        Assert.Equal(3, chat.Requests.Count);
+        var userPrompts = chat.Requests[^1].Messages
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Content)
+            .ToArray();
+        Assert.Equal(2, userPrompts.Length);
+        Assert.Equal("hi", userPrompts[0]);
+        Assert.Contains("previous turn produced no text", userPrompts[1], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AgentLoop_EchoedContinuationPrompt_IsDiscardedAndNotAcceptedAsAnswer()
+    {
+        using var workspace = new TempDirectory();
+        var chat = new ScriptedChatService();
+        chat.Enqueue(AgentScripts.Reply(string.Empty));
+        chat.Enqueue((request, _) =>
+        {
+            var prompt = request.Messages.Last(message => message.Role == ChatRole.User).Content;
+            var echo = string.Concat(Enumerable.Repeat(prompt, 3));
+            return AgentScripts.Reply(echo)(request, CancellationToken.None);
+        });
+        chat.Enqueue(AgentScripts.Reply("Actual answer."));
+        var loop = new AgentExecutionLoop(
+            chat,
+            ToolFrameworkTests.CreateRegistry(),
+            new DefaultAgentPlanner(),
+            NullLogger<AgentExecutionLoop>.Instance);
+        var agent = new AgentOrchestrator(loop, NullLogger<AgentOrchestrator>.Instance);
+
+        var result = await agent.RunAsync(
+            new AgentTask { TaskId = "task-1", UserRequest = "hi", ProviderId = "google-gemini", ModelId = "echo-model" },
+            new AgentExecutionContext
+            {
+                TaskId = "task-1",
+                WorkspaceRoot = workspace.Path,
+                MaxIterations = 0,
+                GeneralChat = true,
+                CompactionModelSummaries = false,
+            },
+            new InlineProgress([]));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Actual answer.", result.FinalResponse);
+        Assert.Equal(3, chat.Requests.Count);
+        var finalMessages = chat.Requests[^1].Messages;
+        Assert.DoesNotContain(
+            finalMessages,
+            message => message.Role == ChatRole.Assistant
+                && message.Content.Contains("previous turn produced no text", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(2, finalMessages.Count(message => message.Role == ChatRole.User));
+    }
+
     private static async IAsyncEnumerable<ChatStreamEvent> PartialThenFailAsync(
         string partialText,
         ProviderException failure,
