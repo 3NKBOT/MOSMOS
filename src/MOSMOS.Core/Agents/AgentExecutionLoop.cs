@@ -319,10 +319,14 @@ public sealed class AgentExecutionLoop
                 var completionTokens = turnOutcome.CompletionTokens;
                 var generationDuration = turnOutcome.GenerationDuration;
                 lastAssistantText = assistantText;
-                context.Messages.Add(new ChatMessage(ChatRole.Assistant, assistantText)
+                if (!string.IsNullOrWhiteSpace(assistantText) || toolCalls.Count > 0)
                 {
-                    ToolCalls = toolCalls.Count > 0 ? toolCalls.ToArray() : null,
-                });
+                    context.Messages.Add(new ChatMessage(ChatRole.Assistant, assistantText)
+                    {
+                        ToolCalls = toolCalls.Count > 0 ? toolCalls.ToArray() : null,
+                    });
+                }
+
                 Emit(progress, new AgentEvent
                 {
                     Kind = AgentEventKind.ModelResponseReceived,
@@ -389,21 +393,58 @@ public sealed class AgentExecutionLoop
                     consecutiveEmptyResponses++;
                     if (consecutiveEmptyResponses > maxEmptyResponseRetries)
                     {
-                        var emptyError = "The model returned repeated empty responses.";
-                        SetState(context, progress, AgentState.Failed, iteration, emptyError);
-                        return AgentRunResult.Failed(
-                            task.TaskId,
-                            AgentState.Failed,
-                            emptyError,
-                            iteration,
-                            toolState.ToolCallsExecuted,
-                            lastAssistantText);
+                        var previousProviderId = runState.ProviderId;
+                        var previousModelId = runState.ModelId;
+                        if (runState.TryTakeNextFallback(out var nextModel))
+                        {
+                            var nextDisplayName = string.IsNullOrWhiteSpace(nextModel.DisplayName)
+                                ? $"{nextModel.ModelId} · {nextModel.ProviderId}"
+                                : nextModel.DisplayName;
+                            var emptySwitchReason = "The previous model returned repeated empty responses.";
+                            _logger.LogWarning(
+                                "Agent {TaskId} iteration {Iteration}: switched model from {PreviousProviderId}/{PreviousModelId} to {ProviderId}/{ModelId}. Reason: {Reason}",
+                                task.TaskId,
+                                iteration,
+                                previousProviderId,
+                                previousModelId,
+                                nextModel.ProviderId,
+                                nextModel.ModelId,
+                                emptySwitchReason);
+                            Emit(progress, new AgentEvent
+                            {
+                                Kind = AgentEventKind.ModelSwitched,
+                                Iteration = iteration,
+                                Text = $"Switched to {nextDisplayName} because the previous model returned repeated empty responses.",
+                                ProviderId = runState.ProviderId,
+                                ModelId = runState.ModelId,
+                                ModelDisplayName = nextModel.DisplayName,
+                                ContextWindowTokens = nextModel.ContextWindowTokens,
+                            });
+                            consecutiveEmptyResponses = 0;
+                            decision = AgentPlanningDecision.Continue(
+                                emptySwitchReason,
+                                EmptyResponseFollowUp);
+                        }
+                        else
+                        {
+                            var emptyError = "The model returned repeated empty responses on every available model.";
+                            SetState(context, progress, AgentState.Failed, iteration, emptyError);
+                            return AgentRunResult.Failed(
+                                task.TaskId,
+                                AgentState.Failed,
+                                emptyError,
+                                iteration,
+                                toolState.ToolCallsExecuted,
+                                lastAssistantText);
+                        }
                     }
-
-                    // An empty turn can never be a completed task, regardless of what a custom planner returned.
-                    decision = AgentPlanningDecision.Continue(
-                        "The model returned an empty response.",
-                        EmptyResponseFollowUp);
+                    else
+                    {
+                        // An empty turn can never be a completed task, regardless of what a custom planner returned.
+                        decision = AgentPlanningDecision.Continue(
+                            "The model returned an empty response.",
+                            EmptyResponseFollowUp);
+                    }
                 }
                 else
                 {
@@ -919,6 +960,19 @@ public sealed class AgentExecutionLoop
                 RemainingFallbackModels.RemoveAll(model =>
                     SameModel(model.ProviderId, model.ModelId, providerId, modelId));
             }
+        }
+
+        public bool TryTakeNextFallback(out ModelDescriptor nextModel)
+        {
+            if (RemainingFallbackModels.Count == 0)
+            {
+                nextModel = null!;
+                return false;
+            }
+
+            nextModel = RemainingFallbackModels[0];
+            SwitchModel(nextModel.ProviderId, nextModel.ModelId, nextModel.ContextWindowTokens);
+            return true;
         }
 
         public void ResetFallbackModels()

@@ -465,6 +465,54 @@ public sealed class QuotaResilienceTests
         Assert.Equal("ok", result.FinalResponse);
     }
 
+    [Fact]
+    public async Task AgentLoop_RepeatedEmptyResponses_SwitchToFallbackModelAndKeepCleanHistory()
+    {
+        using var workspace = new TempDirectory();
+        var chat = new ScriptedChatService();
+        for (var index = 0; index < 3; index++)
+        {
+            chat.Enqueue(AgentScripts.Reply(string.Empty));
+        }
+
+        chat.Enqueue(AgentScripts.Reply("Recovered on the fallback model."));
+        var events = new List<AgentEvent>();
+        var loop = new AgentExecutionLoop(
+            chat,
+            ToolFrameworkTests.CreateRegistry(),
+            new DefaultAgentPlanner(),
+            NullLogger<AgentExecutionLoop>.Instance);
+        var agent = new AgentOrchestrator(loop, NullLogger<AgentOrchestrator>.Instance);
+
+        var result = await agent.RunAsync(
+            new AgentTask { TaskId = "task-1", UserRequest = "hi", ProviderId = "google-gemini", ModelId = "empty-model" },
+            new AgentExecutionContext
+            {
+                TaskId = "task-1",
+                WorkspaceRoot = workspace.Path,
+                MaxIterations = 0,
+                GeneralChat = true,
+                CompactionModelSummaries = false,
+                FallbackModels =
+                [
+                    new ModelDescriptor("google-gemini", "Google Gemini", "working-model", "Working Model"),
+                ],
+            },
+            new InlineProgress(events));
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Recovered on the fallback model.", result.FinalResponse);
+        Assert.Equal(
+            ["empty-model", "empty-model", "empty-model", "working-model"],
+            chat.Requests.Select(request => request.ModelId).ToArray());
+        var switched = Assert.Single(events, item => item.Kind == AgentEventKind.ModelSwitched);
+        Assert.Equal("working-model", switched.ModelId);
+        Assert.Contains("repeated empty responses", switched.Text!, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            chat.Requests[^1].Messages,
+            message => message.Role == ChatRole.Assistant && string.IsNullOrWhiteSpace(message.Content));
+    }
+
     private static async IAsyncEnumerable<ChatStreamEvent> PartialThenFailAsync(
         string partialText,
         ProviderException failure,
