@@ -52,6 +52,12 @@ public sealed class ChatMessageViewModel : ObservableObject
     /// <summary>Chronological thinking blocks and tool calls for an assistant turn.</summary>
     public ObservableCollection<ChatTraceItem> Activities { get; } = [];
 
+    /// <summary>Non-tool trace items (prose, thoughts, steering, todo lists), rendered in timeline order.</summary>
+    public ObservableCollection<ChatTraceItem> Timeline { get; } = [];
+
+    /// <summary>Tool rows for this turn, grouped under the fold header so the expandable list sits directly below it.</summary>
+    public ObservableCollection<ToolActivityViewModel> ToolActivities { get; } = [];
+
     /// <summary>Whether the individual tool rows are unfolded under the turn's activity summary.</summary>
     public bool IsToolListExpanded
     {
@@ -397,9 +403,27 @@ public sealed class ChatMessageViewModel : ObservableObject
             }
         }
 
+        RebuildTimelineCollections();
         RebuildToolSummary();
         OnPropertyChanged(nameof(HasTimelineText));
         OnPropertyChanged(nameof(ShowActivityStatus));
+    }
+
+    private void RebuildTimelineCollections()
+    {
+        Timeline.Clear();
+        ToolActivities.Clear();
+        foreach (var item in Activities)
+        {
+            if (item is ToolActivityViewModel tool)
+            {
+                ToolActivities.Add(tool);
+            }
+            else
+            {
+                Timeline.Add(item);
+            }
+        }
     }
 
     private void OnToolActivityPropertyChanged(object? sender, PropertyChangedEventArgs e)

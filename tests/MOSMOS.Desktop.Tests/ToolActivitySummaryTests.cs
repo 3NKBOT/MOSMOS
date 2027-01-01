@@ -184,4 +184,28 @@ public sealed class ToolActivitySummaryTests
         Assert.Equal(string.Empty, message.ToolSummaryText);
         Assert.False(message.HasToolFailures);
     }
+
+    [Fact]
+    public void ChatMessage_GroupsToolRowsSeparatelyFromTimeline()
+    {
+        var message = new ChatMessageViewModel(ChatRole.Assistant, string.Empty, "footer");
+        var edit = CreateActivity("edit", "edit_file", "{\"path\":\"index.html\"}");
+        message.Activities.Add(edit);
+        message.AppendText("Checking the page.");
+
+        var timelineItem = Assert.Single(message.Timeline);
+        Assert.IsType<TextTraceViewModel>(timelineItem);
+        Assert.Single(message.ToolActivities);
+        Assert.Same(edit, message.ToolActivities[0]);
+
+        var command = CreateActivity("cmd", "run_command", "{\"command\":\"dotnet test\"}");
+        message.Activities.Add(command);
+        Assert.Equal(2, message.ToolActivities.Count);
+        Assert.Single(message.Timeline);
+
+        message.Activities.Remove(edit);
+        var remaining = Assert.Single(message.ToolActivities);
+        Assert.Same(command, remaining);
+        Assert.Single(message.Timeline);
+    }
 }

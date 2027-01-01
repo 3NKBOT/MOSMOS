@@ -1230,16 +1230,6 @@
                                 <!-- Per-tool rows: outlined edit cards, compact inline rows for other tools -->
                                 <DataTemplate x:Key="ToolTraceTemplate" DataType="{x:Type vm:ToolActivityViewModel}">
                                     <Grid Margin="0,2,0,2">
-                                        <Grid.Style>
-                                            <Style TargetType="{x:Type Grid}">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DataContext.IsToolListExpanded, RelativeSource={RelativeSource AncestorType={x:Type ItemsControl}}}" Value="False">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Grid.Style>
                                         <!-- File edit / delete card -->
                                         <Border x:Name="FileCard"
                                                 Background="{DynamicResource ChatCardBrush}"
@@ -1898,8 +1888,16 @@
                                                     </ToggleButton>
                                                 </Border>
 
+                                                <!-- Tool rows grouped directly under the fold header. -->
+                                                <ItemsControl x:Name="ToolList"
+                                                              ItemsSource="{Binding ToolActivities}"
+                                                              ItemTemplate="{StaticResource ToolTraceTemplate}"
+                                                              Visibility="{Binding IsToolListExpanded, Converter={StaticResource BoolToVisibility}}"
+                                                              Margin="0,2,0,0"
+                                                              AutomationProperties.Name="Tool calls"/>
+
                                                 <ItemsControl x:Name="TraceList"
-                                                              ItemsSource="{Binding Activities}"
+                                                              ItemsSource="{Binding Timeline}"
                                                               ItemTemplateSelector="{StaticResource ChatTraceSelector}"
                                                               Margin="0,2,0,0"
                                                               AutomationProperties.Name="Agent trace"/>
